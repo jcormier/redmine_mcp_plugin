@@ -108,6 +108,9 @@ Plugins > Redmine MCP**.
 | Session cookie | Off | Reuse a logged-in browser session. Intended for browser-based clients and protected by the endpoint's Origin check. |
 
 OAuth2 clients can be registered under **Administration > Applications**. The
+plugin adds a **Confidential** checkbox to that form: leave it checked for a
+client that keeps a secret, and uncheck it for a public client that signs in
+with PKCE only, such as Claude Code with a pre-registered client ID. The
 plugin publishes protected-resource and authorization-server metadata at:
 
 ```text

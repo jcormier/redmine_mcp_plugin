@@ -38,3 +38,8 @@ end
 # hold a reference to this array.
 filters = Rails.application.config.filter_parameters
 filters << RedmineMcp::UploadTicket::PARAM.to_sym unless filters.include?(RedmineMcp::UploadTicket::PARAM.to_sym)
+
+# Redmine evaluates this file inside a to_prepare block that is registered after
+# Deface's own, which clears all overrides; registering here therefore survives
+# every prepare pass. A to_prepare block added from this file would never run.
+RedmineMcp::OauthApplicationForm.install!
