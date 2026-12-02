@@ -27,23 +27,9 @@ module RedmineMcp
           'fixed_version' => { 'type' => 'string', 'description' => 'Target version name. Must be open.' },
           'parent_issue_id' => { 'type' => 'integer',
                                  'description' => 'Parent issue id. Requires the manage_subtasks permission.' },
-          'custom_fields' => {
-            'type' => 'array',
-            'description' => 'Custom field values, each naming the field by id or name. Use ' \
-                             'list_issue_custom_fields to see the fields, required flags and allowed values.',
-            'items' => {
-              'type' => 'object',
-              'properties' => {
-                'id' => { 'type' => 'integer', 'description' => 'Custom field id.' },
-                'name' => { 'type' => 'string', 'description' => 'Custom field name.' },
-                'value' => { 'type' => %w[string array], 'items' => { 'type' => 'string' },
-                             'description' => 'The value, or the label of an allowed value. ' \
-                                              'An array for multi-value fields.' }
-              },
-              'required' => %w[value],
-              'additionalProperties' => false
-            }
-          },
+          **IssueAttributes.planning_schema(clearable: false),
+          'watchers' => Watchers::SCHEMA,
+          'custom_fields' => IssueCustomFields::SCHEMA,
           'uploads' => Uploads::SCHEMA
         },
         'required' => %w[project subject],
@@ -53,6 +39,8 @@ module RedmineMcp
       def self.required_permissions(arguments = {}, user: User.current)
         permissions = super
         permissions += %i[manage_subtasks] if arguments.key?('parent_issue_id')
+        permissions += %i[add_issue_watchers] if arguments['watchers'].present?
+        permissions << IssueAttributes.private_flag_permission(user) if arguments['is_private'] == true
         permissions
       end
 
@@ -103,8 +91,14 @@ module RedmineMcp
           attributes['parent_issue_id'] = parent_issue_id_for(issue, parent_id)
         end
 
+        planning_attributes!(attributes, arguments)
+
         issue.safe_attributes = attributes
         ensure_applied!(issue, attributes)
+        if (names = arguments['watchers'].presence)
+          authorize!(:add_issue_watchers, project)
+          issue.safe_attributes = { 'watcher_user_ids' => Watchers.resolve(issue, user, names).map(&:id) }
+        end
         if (entries = arguments['custom_fields'].presence)
           issue.safe_attributes = { 'custom_field_values' => IssueCustomFields.resolve(issue, user, entries) }
         end
@@ -113,7 +107,10 @@ module RedmineMcp
 
         { id: issue.id, subject: issue.subject, project_identifier: project.identifier,
           status: issue.status&.name, tracker: issue.tracker&.name, category: issue.category&.name,
-          fixed_version: issue.fixed_version&.name, parent_id: issue.parent_id, custom_fields: visible_custom_fields(issue), created_on: iso(issue.created_on),
+          fixed_version: issue.fixed_version&.name, parent_id: issue.parent_id,
+          start_date: issue.start_date&.iso8601, due_date: issue.due_date&.iso8601,
+          estimated_hours: issue.estimated_hours, is_private: issue.is_private?,
+          watchers: issue.watcher_users.map { |watcher| identity(watcher) }, custom_fields: visible_custom_fields(issue), created_on: iso(issue.created_on),
           attachments: Uploads.summarize(attached) }
       end
 

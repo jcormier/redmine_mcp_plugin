@@ -21,8 +21,10 @@ module RedmineMcp
     # Argument-dependent write permissions that ride along with the write tools'
     # primary scopes: `manage_subtasks` gates parent_issue_id on create_issue and
     # update_issue, `set_notes_private` gates private notes on add_issue_note and
-    # update_issue.
-    ADDITIONAL_WRITE_SCOPES = %w[manage_subtasks set_notes_private].freeze
+    # update_issue, and the two private-issue permissions gate is_private on
+    # the same two tools.
+    ADDITIONAL_WRITE_SCOPES = %w[manage_subtasks set_notes_private
+                                 set_issues_private set_own_issues_private].freeze
 
     module_function
 

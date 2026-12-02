@@ -124,9 +124,10 @@ the scopes for an initial client handshake. In read-only mode these are the read
 bootstrap scopes
 `view_issues view_project view_wiki_pages view_issue_watchers view_time_entries
 view_private_notes`. With read-only mode off they also include the scope of every
-write tool (`add_issues edit_issues manage_issue_relations add_issue_notes
-manage_versions edit_wiki_pages log_time edit_own_time_entries manage_subtasks
-set_notes_private`), because clients such as Claude do not keep scopes gained
+write tool (`add_issues edit_issues manage_issue_relations add_issue_watchers
+add_issue_notes manage_versions edit_wiki_pages log_time edit_own_time_entries
+manage_subtasks set_notes_private set_issues_private set_own_issues_private`),
+because clients such as Claude do not keep scopes gained
 through step-up across reconnects. `admin` and `edit_time_entries` are still
 requested only through step-up challenges. Each
 challenge is logged as a `[redmine_mcp] insufficient_scope` warning that names the
@@ -161,7 +162,7 @@ token scopes; tools denied by the user's role remain hidden.
 |---|---|---|
 | Identity | `whoami` | None |
 | Projects | `list_projects`, `get_project` | `view_project` |
-| Issues | `search_issues`, `get_issue` | `view_issues` |
+| Issues | `search_issues`, `get_issue` (journals can be paged with `journals_limit`, `journals_offset`, `journals_order`, and trimmed to notes with `journals_notes_only`) | `view_issues` |
 | Status catalog | `list_statuses` | None |
 | Versions | `list_versions` | `view_issues`; time totals also require `view_time_entries` |
 | Groups | `get_group` | Filtered by Redmine principal visibility |
@@ -169,9 +170,10 @@ token scopes; tools denied by the user's role remain hidden.
 | Metadata | `list_enumerations` | None |
 | Users | `list_users` | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them |
 | Issue custom fields | `list_issue_custom_fields` | `add_issues` |
-| Create an issue | `create_issue` (optional `custom_fields`, by id or name; see `list_issue_custom_fields`) | `add_issues`; read-only mode must be disabled |
-| Update an issue | `update_issue` | `edit_issues`; private notes also require `set_notes_private`; read-only mode must be disabled |
-| Issue relations | `add_issue_relation` | `manage_issue_relations`; read-only mode must be disabled |
+| Create an issue | `create_issue` (optional `custom_fields`, by id or name; see `list_issue_custom_fields`) | `add_issues`; `watchers` also require `add_issue_watchers`; read-only mode must be disabled |
+| Update an issue | `update_issue` (optional `custom_fields`, as for `create_issue`) | `edit_issues`; private notes also require `set_notes_private`; read-only mode must be disabled |
+| Issue relations | `add_issue_relation`, `remove_issue_relation` | `manage_issue_relations`; read-only mode must be disabled; removal is marked destructive |
+| Add a watcher | `add_issue_watcher` | `add_issue_watchers`; the watcher must be able to see the issue; read-only mode must be disabled |
 | Add an issue note | `add_issue_note` | `add_issue_notes`; private notes also require `set_notes_private`; read-only mode must be disabled |
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
@@ -180,8 +182,10 @@ token scopes; tools denied by the user's role remain hidden.
 | Create a wiki page | `create_wiki_page` | `edit_wiki_pages`; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |
 
-Issue creation and updates accept status, category, target version, and parent issue.
-Setting a parent also requires `manage_subtasks`. Redmine's workflow and safe
+Issue creation and updates accept status, category, target version, parent issue,
+start and due dates, estimated hours, the private flag, and custom fields.
+Setting a parent also requires `manage_subtasks`; the private flag requires
+`set_issues_private`, or `set_own_issues_private` on the caller's own issue. Redmine's workflow and safe
 attributes still decide which changes are allowed.
 
 `search_issues` accepts native Redmine filters through `filters`, including named

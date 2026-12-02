@@ -1,12 +1,31 @@
 # frozen_string_literal: true
 
 module RedmineMcp
-  # Describes and resolves the custom fields a user may set on a new issue.
+  # Describes and resolves the custom fields a user may set on an issue.
   #
-  # Everything is derived from an unsaved Issue so the answer matches what the
+  # Everything is derived from the Issue (unsaved for a new one) so the answer matches what the
   # Redmine issue form offers: tracker and project assignment, role-based field
   # visibility and workflow read-only/required rules.
   module IssueCustomFields
+    # Input schema shared by create_issue and update_issue.
+    SCHEMA = {
+      'type' => 'array',
+      'description' => 'Custom field values, each naming the field by id or name. Use ' \
+                       'list_issue_custom_fields to see the fields, required flags and allowed values.',
+      'items' => {
+        'type' => 'object',
+        'properties' => {
+          'id' => { 'type' => 'integer', 'description' => 'Custom field id.' },
+          'name' => { 'type' => 'string', 'description' => 'Custom field name.' },
+          'value' => { 'type' => %w[string array], 'items' => { 'type' => 'string' },
+                       'description' => 'The value, or the label of an allowed value. ' \
+                                        'An array for multi-value fields.' }
+        },
+        'required' => %w[value],
+        'additionalProperties' => false
+      }
+    }.freeze
+
     class << self
       # Returns the tracker named +name+ of +project+, or its first tracker when
       # no name is given.

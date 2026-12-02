@@ -27,6 +27,8 @@ module RedmineMcp
           'parent_issue_id' => { 'type' => %w[integer string],
                                  'description' => 'Parent issue id, or "none" to make it a top-level issue. ' \
                                                   'Requires the manage_subtasks permission.' },
+          **IssueAttributes.planning_schema(clearable: true),
+          'custom_fields' => IssueCustomFields::SCHEMA,
           'notes' => { 'type' => 'string', 'description' => 'Optional comment to add with the update.' },
           'private' => { 'type' => 'boolean', 'description' => 'Mark the note private when notes are provided.' },
           'uploads' => Uploads::SCHEMA
@@ -39,6 +41,7 @@ module RedmineMcp
         permissions = super
         permissions += %i[manage_subtasks] if arguments.key?('parent_issue_id')
         permissions += %i[set_notes_private] if arguments['notes'].present? && arguments['private'] == true
+        permissions << IssueAttributes.private_flag_permission(user) if arguments.key?('is_private')
         permissions
       end
 
@@ -114,6 +117,8 @@ module RedmineMcp
           attributes['parent_issue_id'] = parent_issue_id_for(issue, arguments['parent_issue_id'])
         end
 
+        planning_attributes!(attributes, arguments)
+
         if arguments.key?('notes')
           notes = arguments['notes'].to_s
           raise ToolError, 'notes must not be empty' if notes.strip.empty?
@@ -141,6 +146,11 @@ module RedmineMcp
           issue.safe_attributes = attributes
           ensure_applied!(issue, attributes)
         end
+        # After the other attributes: the settable fields depend on the tracker
+        # and, through the workflow, on the status.
+        if (entries = arguments['custom_fields'].presence)
+          issue.safe_attributes = { 'custom_field_values' => IssueCustomFields.resolve(issue, user, entries) }
+        end
         raise ToolError, "Could not update issue: #{issue.errors.full_messages.join('; ')}" unless issue.save
 
         {
@@ -155,6 +165,13 @@ module RedmineMcp
           fixed_version: issue.fixed_version&.name,
           parent_id: issue.parent_id,
           done_ratio: issue.done_ratio,
+          start_date: issue.start_date&.iso8601,
+          due_date: issue.due_date&.iso8601,
+          estimated_hours: issue.estimated_hours,
+          is_private: issue.is_private?,
+          custom_fields: issue.visible_custom_field_values(user).map do |value|
+            { id: value.custom_field_id, name: value.custom_field.name, value: value.value }
+          end,
           updated_on: iso(issue.updated_on),
           attachments: Uploads.summarize(attached)
         }

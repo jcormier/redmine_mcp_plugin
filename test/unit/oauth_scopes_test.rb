@@ -18,8 +18,9 @@ class OauthScopesTest < ActiveSupport::TestCase
 
     assert_equal(
       RedmineMcp::OAUTH_BOOTSTRAP_SCOPES +
-        %w[add_issues edit_issues manage_issue_relations add_issue_notes manage_versions
-           edit_wiki_pages log_time edit_own_time_entries manage_subtasks set_notes_private],
+        %w[add_issues edit_issues manage_issue_relations add_issue_watchers add_issue_notes manage_versions
+           edit_wiki_pages log_time edit_own_time_entries manage_subtasks set_notes_private
+           set_issues_private set_own_issues_private],
       RedmineMcp::OauthScopes.initial
     )
   end

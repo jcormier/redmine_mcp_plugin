@@ -14,6 +14,17 @@ module RedmineMcp
           'id' => { 'type' => 'integer', 'description' => 'Issue id.' },
           'include_journals' => { 'type' => 'boolean',
                                   'description' => 'Include notes and change history. Defaults to true.' },
+          'journals_limit' => { 'type' => 'integer', 'minimum' => 1,
+                                'description' => 'Maximum journal entries to return. Defaults to all. ' \
+                                                 'journals_total_count and journals_has_more tell what is left.' },
+          'journals_offset' => { 'type' => 'integer', 'minimum' => 0,
+                                 'description' => 'Journal entries to skip, in the chosen order. Defaults to 0.' },
+          'journals_order' => { 'type' => 'string', 'enum' => %w[asc desc],
+                                'description' => 'asc (default) is oldest first; desc is newest first, ' \
+                                                 'so a limit returns the latest entries.' },
+          'journals_notes_only' => { 'type' => 'boolean',
+                                     'description' => 'Return only entries that carry a note, without their ' \
+                                                      'field-change details. Defaults to false.' },
           'include_relations' => { 'type' => 'boolean',
                                    'description' => 'Include relations to other visible issues. Defaults to false.' },
           'include_children' => { 'type' => 'boolean',
@@ -80,7 +91,7 @@ module RedmineMcp
           custom_fields: visible_custom_fields(issue)
         }
 
-        payload[:journals]    = journals_for(issue) if arguments.fetch('include_journals', true)
+        payload.merge!(journals_page(issue, arguments)) if arguments.fetch('include_journals', true)
         payload[:relations]   = relations_for(issue) if arguments['include_relations'] == true
         payload[:children]    = children_for(issue) if arguments['include_children'] == true
         payload[:attachments] = attachments_page(issue, arguments) if arguments['include_attachments'] == true
@@ -122,17 +133,34 @@ module RedmineMcp
       # Journal.visible checks roles without OAuth narrowing. Core's issue
       # history helper uses allowed_to? and preserves the author's own private
       # notes exception, so a view_issues-only token cannot read others' notes.
-      def journals_for(issue)
-        issue.visible_journals_with_index(user).map do |journal|
-          {
+      def journals_for(issue, notes_only: false)
+        journals = issue.visible_journals_with_index(user)
+        journals = journals.select { |journal| journal.notes.present? } if notes_only
+        journals.map do |journal|
+          row = {
             id: journal.id,
             user: identity(journal.user),
             notes: journal.notes.presence,
             private_notes: journal.private_notes?,
-            created_on: iso(journal.created_on),
-            details: journal.visible_details(user).map { |detail| detail_json(detail) }
+            created_on: iso(journal.created_on)
           }
+          row[:details] = journal.visible_details(user).map { |detail| detail_json(detail) } unless notes_only
+          row
         end
+      end
+
+      # The journals stay a plain array, as before paging existed; the count
+      # and has_more sit beside it so a caller can page a long history
+      # instead of loading all of it.
+      def journals_page(issue, arguments)
+        rows = journals_for(issue, notes_only: arguments['journals_notes_only'] == true)
+        rows = rows.reverse if arguments['journals_order'] == 'desc'
+        total = rows.size
+        offset = [arguments['journals_offset'].presence&.to_i || 0, 0].max
+        limit = arguments['journals_limit'].presence&.to_i
+        page = rows.drop(offset)
+        page = page.first([limit, 1].max) if limit
+        { journals: page, journals_total_count: total, journals_has_more: offset + page.size < total }
       end
 
       # Resolve status and assignee transitions to typed values so a model can

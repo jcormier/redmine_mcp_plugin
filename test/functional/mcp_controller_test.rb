@@ -1232,6 +1232,282 @@ class McpControllerTest < Redmine::ControllerTest
     assert_match(/already related/, json_body['result']['content'].first['text'])
   end
 
+  # --- planning fields, private flag, watchers and custom fields -------------
+
+  def call_tool(name, arguments, user = User.find(2))
+    post_mcp rpc('tools/call', { 'name' => name, 'arguments' => arguments }), api_key_headers(user)
+    json_body['result']
+  end
+
+  def error_text(result)
+    result['content'].first['text']
+  end
+
+  def test_create_issue_sets_dates_estimate_private_flag_and_watchers
+    enable_mcp('read_only' => '0')
+    result = call_tool('create_issue', 'project' => 'ecookbook', 'subject' => 'Planned issue',
+                                       'start_date' => '2026-01-05', 'due_date' => '2026-01-09',
+                                       'estimated_hours' => 2.5, 'watchers' => %w[dlopper me])
+
+    assert_not result['isError'], error_text(result)
+    issue = Issue.find(result['structuredContent']['id'])
+    assert_equal Date.new(2026, 1, 5), issue.start_date
+    assert_equal Date.new(2026, 1, 9), issue.due_date
+    assert_equal 2.5, issue.estimated_hours
+    assert_not issue.is_private?
+    assert_equal [2, 3], issue.watcher_user_ids.sort
+    assert_equal '2026-01-09', result['structuredContent']['due_date']
+    assert_equal [2, 3], result['structuredContent']['watchers'].pluck('id').sort
+  end
+
+  # dlopper's role sees only non-private issues, so core would not let him
+  # watch a private one; the tool says so instead of dropping him silently.
+  def test_create_private_issue_refuses_a_watcher_who_could_not_see_it
+    enable_mcp('read_only' => '0')
+    created = call_tool('create_issue', 'project' => 'ecookbook', 'subject' => 'Private', 'is_private' => true,
+                                        'watchers' => ['me'])
+    assert_not created['isError'], error_text(created)
+    assert Issue.find(created['structuredContent']['id']).is_private?
+
+    assert_no_difference 'Issue.count' do
+      result = call_tool('create_issue', 'project' => 'ecookbook', 'subject' => 'Private', 'is_private' => true,
+                                         'watchers' => ['dlopper'])
+      assert result['isError']
+      assert_match(/cannot be added as a watcher/, error_text(result))
+    end
+  end
+
+  def test_create_issue_refuses_a_watcher_it_cannot_resolve
+    enable_mcp('read_only' => '0')
+    assert_no_difference 'Issue.count' do
+      result = call_tool('create_issue', 'project' => 'ecookbook', 'subject' => 'Watched',
+                                         'watchers' => ['nobody-by-this-name'])
+
+      assert result['isError']
+      assert_match(/cannot be added as a watcher/, error_text(result))
+    end
+  end
+
+  # Principal.detect_by_keyword would match an email; the watcher lookup must not.
+  def test_watchers_are_not_found_by_email
+    enable_mcp('read_only' => '0')
+    result = call_tool('add_issue_watcher', 'id' => 1, 'user' => User.find(3).mail)
+
+    assert result['isError']
+    assert_match(/cannot be added as a watcher/, error_text(result))
+  end
+
+  def test_create_issue_watchers_need_add_issue_watchers
+    enable_mcp('read_only' => '0')
+    Role.find(1).remove_permission!(:add_issue_watchers)
+    assert_no_difference 'Issue.count' do
+      post_mcp rpc('tools/call', { 'name' => 'create_issue',
+                                   'arguments' => { 'project' => 'ecookbook', 'subject' => 'Watched',
+                                                    'watchers' => ['dlopper'] } }),
+               api_key_headers(User.find(2))
+    end
+  end
+
+  def test_create_issue_rejects_a_malformed_date
+    enable_mcp('read_only' => '0')
+    assert_no_difference 'Issue.count' do
+      result = call_tool('create_issue', 'project' => 'ecookbook', 'subject' => 'Bad date',
+                                         'due_date' => 'next friday')
+
+      assert result['isError']
+      assert_match(/due_date must be an ISO-8601 date/, error_text(result))
+    end
+  end
+
+  def test_update_issue_sets_and_clears_dates_and_estimate
+    enable_mcp('read_only' => '0')
+    issue = Issue.find(2)
+    result = call_tool('update_issue', 'id' => issue.id, 'start_date' => '2026-02-02', 'due_date' => '2026-02-06',
+                                       'estimated_hours' => 4)
+
+    assert_not result['isError'], error_text(result)
+    issue.reload
+    assert_equal Date.new(2026, 2, 2), issue.start_date
+    assert_equal Date.new(2026, 2, 6), issue.due_date
+    assert_equal 4.0, issue.estimated_hours
+    assert_includes issue.journals.last.details.map(&:prop_key), 'due_date'
+
+    result = call_tool('update_issue', 'id' => issue.id, 'start_date' => 'none', 'due_date' => 'none',
+                                       'estimated_hours' => 'none')
+
+    assert_not result['isError'], error_text(result)
+    issue.reload
+    assert_nil issue.start_date
+    assert_nil issue.due_date
+    assert_nil issue.estimated_hours
+  end
+
+  def test_update_issue_reports_core_date_validation
+    enable_mcp('read_only' => '0')
+    result = call_tool('update_issue', 'id' => 2, 'start_date' => '2026-02-10', 'due_date' => '2026-02-01')
+
+    assert result['isError']
+    assert_match(/Due date/, error_text(result))
+  end
+
+  def test_update_issue_sets_a_custom_field_by_name_and_records_history
+    enable_mcp('read_only' => '0')
+    issue = Issue.find(1)
+    field = IssueCustomField.find(1)
+    result = call_tool('update_issue', 'id' => issue.id,
+                                       'custom_fields' => [{ 'name' => field.name, 'value' => 'PostgreSQL' }])
+
+    assert_not result['isError'], error_text(result)
+    assert_equal 'PostgreSQL', issue.reload.custom_field_value(field)
+    assert_includes result['structuredContent']['custom_fields'], { 'id' => 1, 'name' => field.name,
+                                                                    'value' => 'PostgreSQL' }
+    detail = issue.journals.last.details.find { |d| d.property == 'cf' }
+    assert_equal field.id.to_s, detail.prop_key
+  end
+
+  def test_update_issue_rejects_a_custom_field_value_outside_the_list
+    enable_mcp('read_only' => '0')
+    result = call_tool('update_issue', 'id' => 1, 'custom_fields' => [{ 'id' => 1, 'value' => 'SQLite' }])
+
+    assert result['isError']
+    assert_match(/Database/, error_text(result))
+  end
+
+  def test_update_issue_private_flag_follows_the_private_issue_permissions
+    enable_mcp('read_only' => '0')
+    issue = Issue.find(1)
+    result = call_tool('update_issue', 'id' => issue.id, 'is_private' => true)
+
+    assert_not result['isError'], error_text(result)
+    assert issue.reload.is_private?
+
+    Role.find(1).remove_permission!(:set_issues_private, :set_own_issues_private)
+    post_mcp rpc('tools/call', { 'name' => 'update_issue', 'arguments' => { 'id' => issue.id, 'is_private' => false } }),
+             api_key_headers(User.find(2))
+    assert issue.reload.is_private?, 'the flag must not change without the permission'
+  end
+
+  def test_private_flag_asks_for_the_scope_the_role_can_use
+    manager = User.find(2)
+    assert_equal :set_issues_private, RedmineMcp::IssueAttributes.private_flag_permission(manager)
+
+    Role.find(1).remove_permission!(:set_issues_private)
+    assert_equal :set_own_issues_private, RedmineMcp::IssueAttributes.private_flag_permission(User.find(2))
+  end
+
+  # --- remove_issue_relation -------------------------------------------------
+
+  def test_remove_issue_relation_deletes_the_link_and_writes_history
+    enable_mcp('read_only' => '0')
+    relation = IssueRelation.create!(issue_from: Issue.find(1), issue_to: Issue.find(3), relation_type: 'blocks')
+
+    assert_difference 'Journal.count', 2 do
+      result = call_tool('remove_issue_relation', 'relation_id' => relation.id)
+
+      assert_not result['isError'], error_text(result)
+      assert result['structuredContent']['deleted']
+      assert_equal 'blocks', result['structuredContent']['relation']['relation_type']
+    end
+    assert_not IssueRelation.exists?(relation.id)
+    assert Issue.exists?(1) && Issue.exists?(3)
+  end
+
+  def test_remove_issue_relation_hides_relations_the_caller_cannot_see
+    enable_mcp('read_only' => '0')
+    # Issue 4 is in the private project 2, which user 7 cannot see.
+    Setting.cross_project_issue_relations = '1'
+    relation = IssueRelation.create!(issue_from: Issue.find(1), issue_to: Issue.find(4), relation_type: 'relates')
+    Role.non_member.add_permission!(:manage_issue_relations)
+
+    [relation.id, 999_999].each do |id|
+      result = call_tool('remove_issue_relation', { 'relation_id' => id }, User.find(7))
+
+      assert result['isError']
+      assert_equal "No visible relation with id #{id}", error_text(result)
+    end
+    assert IssueRelation.exists?(relation.id)
+  end
+
+  def test_remove_issue_relation_is_destructive_and_hidden_in_read_only_mode
+    assert RedmineMcp::Tools::RemoveIssueRelation.to_h[:annotations][:destructiveHint]
+
+    enable_mcp
+    post_mcp rpc('tools/list'), api_key_headers(User.find(1))
+    assert_not_includes json_body['result']['tools'].pluck('name'), 'remove_issue_relation'
+  end
+
+  # --- add_issue_watcher -------------------------------------------------------
+
+  def test_add_issue_watcher_adds_once
+    enable_mcp('read_only' => '0')
+    issue = Issue.find(1)
+    assert_not issue.watched_by?(User.find(3))
+
+    result = call_tool('add_issue_watcher', 'id' => issue.id, 'user' => 'dlopper')
+    assert_not result['isError'], error_text(result)
+    assert_equal({ 'id' => 3, 'name' => 'Dave Lopper', 'type' => 'User' }, result['structuredContent']['watcher'])
+    assert_not result['structuredContent']['already_watching']
+    assert issue.reload.watched_by?(User.find(3))
+
+    assert_no_difference 'Watcher.count' do
+      again = call_tool('add_issue_watcher', 'id' => issue.id, 'user' => 'Dave Lopper')
+      assert again['structuredContent']['already_watching']
+    end
+  end
+
+  def test_add_issue_watcher_refuses_a_user_who_cannot_see_the_issue
+    enable_mcp('read_only' => '0')
+    # Issue 4 is in the private project 2; user 7 is not a member.
+    assert_no_difference 'Watcher.count' do
+      result = call_tool('add_issue_watcher', { 'id' => 4, 'user' => User.find(7).login }, User.find(1))
+
+      assert result['isError']
+      assert_match(/cannot be added as a watcher/, error_text(result))
+    end
+  end
+
+  def test_add_issue_watcher_needs_the_permission_in_the_issue_project
+    enable_mcp('read_only' => '0')
+    Role.find(1).remove_permission!(:add_issue_watchers)
+    assert_no_difference 'Watcher.count' do
+      post_mcp rpc('tools/call', { 'name' => 'add_issue_watcher', 'arguments' => { 'id' => 1, 'user' => 'dlopper' } }),
+               api_key_headers(User.find(2))
+    end
+  end
+
+  # --- get_issue journal paging ------------------------------------------------
+
+  def test_get_issue_pages_journals
+    enable_mcp
+    all = call_tool('get_issue', { 'id' => 1 }, User.find(1))['structuredContent']
+    total = all['journals'].size
+    assert total >= 2, 'issue 1 has several journals in the fixtures'
+    assert_equal total, all['journals_total_count']
+    assert_not all['journals_has_more']
+
+    latest = call_tool('get_issue', { 'id' => 1, 'journals_limit' => 1, 'journals_order' => 'desc' },
+                       User.find(1))['structuredContent']
+    assert_equal [all['journals'].last['id']], latest['journals'].pluck('id')
+    assert_equal total, latest['journals_total_count']
+    assert latest['journals_has_more']
+
+    rest = call_tool('get_issue', { 'id' => 1, 'journals_offset' => 1 }, User.find(1))['structuredContent']
+    assert_equal all['journals'].drop(1).pluck('id'), rest['journals'].pluck('id')
+    assert_not rest['journals_has_more']
+  end
+
+  def test_get_issue_notes_only_drops_change_details
+    enable_mcp
+    Journal.create!(journalized: Issue.find(1), user: User.find(2), notes: '').tap do |journal|
+      journal.details.create!(property: 'attr', prop_key: 'done_ratio', old_value: '0', value: '50')
+    end
+    journals = call_tool('get_issue', { 'id' => 1, 'journals_notes_only' => true },
+                         User.find(1))['structuredContent']['journals']
+
+    assert journals.present?
+    assert(journals.all? { |journal| journal['notes'].present? && !journal.key?('details') })
+  end
+
   def test_update_issue_refuses_a_status_the_workflow_does_not_allow
     enable_mcp('read_only' => '0')
     # Core fixtures let the Manager role reach every status; take Closed away.
