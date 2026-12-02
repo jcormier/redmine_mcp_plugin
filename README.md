@@ -167,7 +167,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Groups | `get_group` | Filtered by Redmine principal visibility |
 | Wiki pages | `list_wiki_pages`, `get_wiki_page` | `view_wiki_pages` |
 | Metadata | `list_enumerations` | None |
-| Users | `list_users` | Filtered by Redmine principal visibility |
+| Users | `list_users` | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them |
 | Issue custom fields | `list_issue_custom_fields` | `add_issues` |
 | Create an issue | `create_issue` (optional `custom_fields`, by id or name; see `list_issue_custom_fields`) | `add_issues`; read-only mode must be disabled |
 | Update an issue | `update_issue` | `edit_issues`; private notes also require `set_notes_private`; read-only mode must be disabled |
@@ -176,7 +176,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
 | Edit or delete own time | `update_time_entry`, `delete_time_entry` | `edit_own_time_entries` or `edit_time_entries`; read-only mode must be disabled; deletion is marked destructive |
-| Create a version | `create_version` | `manage_versions`; read-only mode must be disabled |
+| Create a version | `create_version` | `manage_versions`; read-only mode must be disabled; sharing is limited as in Redmine (system: admins, hierarchy/tree: `manage_versions` on the root project) |
 | Create a wiki page | `create_wiki_page` | `edit_wiki_pages`; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |
 
