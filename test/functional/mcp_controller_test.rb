@@ -1123,6 +1123,45 @@ class McpControllerTest < Redmine::ControllerTest
     assert_equal Principal.visible(user).where(type: 'User').active.count, total
   end
 
+  def test_list_users_returns_logins_when_no_visibility_plugin_is_installed
+    RedmineMcp::UserDetails.stubs(:policy).returns(nil)
+    post_mcp rpc('tools/call', { 'name' => 'list_users' }), api_key_headers(User.find(2))
+    users = json_body['result']['structuredContent']['users']
+    assert users.size > 1
+    assert(users.all? { |u| u['login'].present? })
+  end
+
+  # With redmine_plugin_user_visibility installed, logins go only to the
+  # viewers that plugin allows; everyone else still gets id and name.
+  def test_list_users_omits_logins_the_visibility_plugin_hides
+    own_only = Object.new
+    def own_only.details_visible?(target, viewer)
+      target == viewer
+    end
+    RedmineMcp::UserDetails.stubs(:policy).returns(own_only)
+
+    viewer = User.find(2)
+    post_mcp rpc('tools/call', { 'name' => 'list_users' }), api_key_headers(viewer)
+    users = json_body['result']['structuredContent']['users']
+    assert users.size > 1
+    assert_equal [viewer.login], users.filter_map { |u| u['login'] }
+    assert_equal viewer.id, users.find { |u| u.key?('login') }['id']
+    assert(users.all? { |u| u['id'].present? && u['name'].present? })
+  end
+
+  def test_user_details_follows_the_visibility_plugin_when_present
+    plugin = Module.new do
+      def self.details_visible?(target, viewer)
+        viewer.admin? || target == viewer
+      end
+    end
+    RedmineMcp::UserDetails.stubs(:policy).returns(plugin)
+
+    assert RedmineMcp::UserDetails.login_visible?(User.find(3), User.find(1))
+    assert RedmineMcp::UserDetails.login_visible?(User.find(2), User.find(2))
+    assert_not RedmineMcp::UserDetails.login_visible?(User.find(3), User.find(2))
+  end
+
   def test_create_issue_sets_parent_category_and_version
     enable_mcp('read_only' => '0')
     parent = Issue.find(1)

@@ -5,7 +5,8 @@ module RedmineMcp
     class ListUsers < Base
       tool_name 'list_users'
       title 'List users'
-      description 'Search the users visible to the authenticated user, by name or login.'
+      description 'Search the users visible to the authenticated user, by name or login. ' \
+                  'A login is returned only where this Redmine lets the authenticated user see it.'
       input_schema(
         'type' => 'object',
         'properties' => {
@@ -35,7 +36,9 @@ module RedmineMcp
         limit  = limit_for(arguments)
         offset = offset_for(arguments)
         rows   = scope.order(:lastname, :firstname).offset(offset).limit(limit).map do |principal|
-          { id: principal.id, login: principal.login, name: principal.name }
+          row = { id: principal.id }
+          row[:login] = principal.login if UserDetails.login_visible?(principal, user)
+          row.merge(name: principal.name)
         end
         paged(total: scope.count, offset: offset, key: :users, rows: rows)
       end
