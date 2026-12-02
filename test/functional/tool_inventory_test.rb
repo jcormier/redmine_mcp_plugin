@@ -218,6 +218,57 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
     end
   end
 
+  # Core limits sharing per user in VersionsController, not in the model, so
+  # the tool has to apply Version#allowed_sharings itself.
+  def test_create_version_refuses_system_sharing_for_a_non_admin
+    with_read_only_off do
+      assert_no_difference 'Version.count' do
+        result = call_as(User.find(2), 'create_version', 'project' => 'ecookbook', 'name' => 'MCP Everywhere',
+                                                         'sharing' => 'system')[:result]
+
+        assert result[:isError]
+        assert_match(/not allowed to set sharing to "system"/, result[:content].first[:text])
+      end
+    end
+  end
+
+  def test_create_version_refuses_tree_sharing_without_rights_on_the_root_project
+    subproject = Project.find(3)
+    user = User.find(7)
+    Member.create!(project: subproject, principal: user, roles: [Role.find(1)])
+
+    with_read_only_off do
+      assert_no_difference 'Version.count' do
+        %w[hierarchy tree].each do |sharing|
+          result = call_as(user, 'create_version', 'project' => subproject.identifier, 'name' => "MCP #{sharing}",
+                                                   'sharing' => sharing)[:result]
+
+          assert result[:isError], "#{sharing} should be refused"
+          assert_match(/not allowed to set sharing/, result[:content].first[:text])
+        end
+      end
+
+      result = call_as(user, 'create_version', 'project' => subproject.identifier, 'name' => 'MCP down',
+                                               'sharing' => 'descendants')[:result]
+      assert_not result[:isError], result[:content]&.first&.dig(:text)
+      assert_equal 'descendants', result[:structuredContent][:sharing]
+    end
+  end
+
+  def test_create_version_allows_wider_sharing_where_core_does
+    with_read_only_off do
+      manager = call_as(User.find(2), 'create_version', 'project' => 'ecookbook', 'name' => 'MCP Tree',
+                                                        'sharing' => 'tree')[:result]
+      assert_not manager[:isError], manager[:content]&.first&.dig(:text)
+      assert_equal 'tree', manager[:structuredContent][:sharing]
+
+      admin = call_as(User.find(1), 'create_version', 'project' => 'ecookbook', 'name' => 'MCP System',
+                                                      'sharing' => 'system')[:result]
+      assert_not admin[:isError], admin[:content]&.first&.dig(:text)
+      assert_equal 'system', admin[:structuredContent][:sharing]
+    end
+  end
+
   def test_create_wiki_page_upserts_when_permitted
     with_read_only_off do
       result = call_as(User.find(1), 'create_wiki_page',

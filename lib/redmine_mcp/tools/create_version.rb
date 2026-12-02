@@ -22,7 +22,8 @@ module RedmineMcp
           'status' => { 'type' => 'string', 'enum' => %w[open locked closed],
                         'description' => 'Defaults to open.' },
           'sharing' => { 'type' => 'string', 'enum' => %w[none descendants hierarchy tree system],
-                         'description' => 'Version sharing. Defaults to none; system sharing needs admin.' },
+                         'description' => 'Version sharing. Defaults to none. System sharing needs admin; ' \
+                                          'hierarchy and tree need manage_versions on the root project.' },
           'wiki_page_title' => { 'type' => 'string' }
         },
         'required' => %w[project name],
@@ -36,7 +37,9 @@ module RedmineMcp
         authorize!(:manage_versions, project)
 
         version = Version.new(project: project)
-        version.safe_attributes = version_attributes(arguments)
+        attributes = version_attributes(arguments)
+        check_sharing!(version, attributes['sharing'])
+        version.safe_attributes = attributes
         raise ToolError, "Could not create version: #{version.errors.full_messages.join('; ')}" unless version.save
 
         {
@@ -48,6 +51,21 @@ module RedmineMcp
           due_date: version.due_date&.iso8601,
           created_on: iso(version.created_on)
         }
+      end
+
+      # Version#safe_attributes accepts any sharing value; core applies the
+      # per-user limit in VersionsController, which this tool bypasses. Core
+      # silently drops a value the user may not set; an error is clearer to a
+      # caller that cannot see the form.
+      def check_sharing!(version, sharing)
+        return if sharing.nil? || version.allowed_sharings(user).include?(sharing)
+
+        unless Version::VERSION_SHARINGS.include?(sharing)
+          raise ToolError, "Unknown sharing #{sharing.inspect}; use one of #{Version::VERSION_SHARINGS.join(', ')}"
+        end
+
+        raise ToolError, "You are not allowed to set sharing to #{sharing.inspect} for a version in " \
+                         "#{version.project.identifier}; allowed: #{version.allowed_sharings(user).join(', ')}"
       end
 
       def version_attributes(arguments)
