@@ -75,6 +75,9 @@ class McpMetadataControllerTest < Redmine::ControllerTest
   end
 
   def test_authorization_server_scope_failure_falls_back_to_bootstrap_scopes
+    # Rails 8 loads routes on the first request, and the plugin's routes read the
+    # Doorkeeper configuration, so load them before it starts to fail.
+    get :authorization_server
     Doorkeeper.stubs(:config).raises(StandardError, 'configuration unavailable')
 
     get :authorization_server

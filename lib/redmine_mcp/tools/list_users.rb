@@ -34,7 +34,7 @@ module RedmineMcp
 
         limit  = limit_for(arguments)
         offset = offset_for(arguments)
-        rows   = scope.order(:lastname, :firstname).offset(offset).limit(limit).map do |principal|
+        rows   = scope.order(:lastname, :firstname, :id).offset(offset).limit(limit).map do |principal|
           { id: principal.id, login: principal.login, name: principal.name }
         end
         paged(total: scope.count, offset: offset, key: :users, rows: rows)

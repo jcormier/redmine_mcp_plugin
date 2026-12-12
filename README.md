@@ -184,6 +184,8 @@ requires `manage_subtasks`, and changing an issue's privacy requires `set_issues
 (or `set_own_issues_private` on your own issues). Changing the tracker also requires
 `add_issues`, as in Redmine itself. OAuth clients are not asked for the two privacy
 scopes at sign-in; they are challenged for one when they first need it.
+Sharing can offer versions of the same name from several projects. Such a name is
+refused as `fixed_version`; pass the `fixed_version_id` from `list_versions` instead.
 Redmine's workflow and safe attributes still decide which changes are allowed. A field
 the caller may not set is refused with an error, and nothing from that call is saved.
 

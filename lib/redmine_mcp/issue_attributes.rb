@@ -12,6 +12,9 @@ module RedmineMcp
   module IssueAttributes
     # Input properties create_issue and update_issue have in common.
     SHARED_PROPERTIES = {
+      'fixed_version_id' => { 'type' => 'integer',
+                              'description' => 'Target version id, instead of fixed_version, for a name that ' \
+                                               'several projects share. See list_versions.' },
       'start_date' => { 'type' => 'string',
                         'description' => 'Start date as YYYY-MM-DD. On update, "none" clears it.' },
       'due_date' => { 'type' => 'string',
@@ -165,16 +168,39 @@ module RedmineMcp
 
     # assignable_versions rather than project.versions: it applies version
     # sharing and leaves out closed and locked versions, which is exactly what
-    # the issue form offers.
+    # the issue form offers. Version names are unique within a project only, so
+    # sharing can offer several of the same name.
     def fixed_version_id_for(issue, name)
       return nil if none?(name)
 
-      version = issue.assignable_versions.detect { |candidate| candidate.name == name.to_s }
-      if version.nil?
+      versions = issue.assignable_versions.select { |candidate| candidate.name == name.to_s }
+      if versions.empty?
         raise ToolError, "No open version named #{name.to_s.inspect} is available in #{issue.project.identifier}"
       end
+      if versions.many?
+        raise ToolError, "#{issue.project.identifier} has more than one version named #{name.to_s.inspect}; " \
+                         "pass fixed_version_id instead, one of #{versions.map(&:id).sort.join(', ')}"
+      end
 
-      version.id
+      versions.first.id
+    end
+
+    # The fixed_version_id attribute for whichever version argument is present.
+    def version_attributes(issue, arguments)
+      if arguments.key?('fixed_version_id')
+        raise ToolError, 'Pass either fixed_version or fixed_version_id' if arguments.key?('fixed_version')
+
+        id = arguments['fixed_version_id']
+        unless issue.assignable_versions.any? { |candidate| candidate.id == id }
+          raise ToolError, "No open version with id #{id.inspect} is available in #{issue.project.identifier}"
+        end
+
+        { 'fixed_version_id' => id }
+      elsif arguments.key?('fixed_version')
+        { 'fixed_version_id' => fixed_version_id_for(issue, arguments['fixed_version']) }
+      else
+        {}
+      end
     end
 
     # parent_issue_id is a safe attribute only with :manage_subtasks. Checked
@@ -186,7 +212,7 @@ module RedmineMcp
       return nil if none?(value)
 
       # "#5" as well as 5, like the parent field in the issue form.
-      fetch_issue(value.to_s.delete_prefix('#').to_i).id
+      fetch_issue(value.is_a?(String) ? value.delete_prefix('#') : value).id
     end
 
     # safe_attributes= filters by permission, tracker and workflow -- read-only

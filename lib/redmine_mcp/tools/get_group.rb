@@ -43,7 +43,7 @@ module RedmineMcp
         # missing one. named matches the group name case-insensitively; fall
         # back to an id lookup for a numeric argument.
         scope = Group.givable.visible(user)
-        scope.named(identifier.to_s).first || scope.find_by(id: identifier.to_s.to_i)
+        scope.named(identifier.to_s).first || scope.find_by(id: self.class.numeric_id(identifier))
       end
     end
   end

@@ -424,14 +424,16 @@ module RedmineMcp
         raise ToolError, "#{field} must be an ISO-8601 date, got #{value.inspect}"
       end
 
+      # Bulk edits leave many issues with one timestamp, and paging needs a total
+      # order, so the id breaks ties.
       def order_for(sort)
         case sort.presence&.to_s
-        when 'updated_on'      then { updated_on: :asc }
-        when 'created_on'      then { created_on: :asc }
-        when 'created_on:desc' then { created_on: :desc }
+        when 'updated_on'      then { updated_on: :asc, id: :asc }
+        when 'created_on'      then { created_on: :asc, id: :asc }
+        when 'created_on:desc' then { created_on: :desc, id: :desc }
         when 'id'              then { id: :asc }
         when 'id:desc'         then { id: :desc }
-        else { updated_on: :desc }
+        else { updated_on: :desc, id: :desc }
         end
       end
 

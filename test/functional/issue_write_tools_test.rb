@@ -220,6 +220,82 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     assert_includes response.headers['WWW-Authenticate'], 'scope="admin"'
   end
 
+  # --- lookups that must not guess ------------------------------------------
+
+  # Ruby reads "1-webshop" as 1, which would write to an unrelated project.
+  def test_a_mistyped_identifier_is_not_taken_for_the_number_it_starts_with
+    assert_no_difference ['Issue.count', 'TimeEntry.count', 'WikiPage.count', 'Version.count'] do
+      refuse(/No visible project matching "1-webshop"/, 'create_issue', 'project' => '1-webshop', 'subject' => 'x')
+      refuse(/No visible project/, 'create_wiki_page', 'project' => '1-webshop', 'title' => 'X', 'text' => 'x')
+      refuse(/No visible project/, 'create_version', 'project' => '1-webshop', 'name' => 'x')
+    end
+    refuse(/No visible issue with id "1-foo"/, 'update_issue', 'id' => 2, 'parent_issue_id' => '1-foo')
+    refuse(/No group matching "10-foo"/, 'get_group', 'group' => '10-foo')
+    assert_nil Issue.find(2).parent_id
+  end
+
+  def test_numeric_ids_are_accepted_as_numbers_and_strings
+    [1, '1', 'ecookbook'].each do |project|
+      assert_equal 'ecookbook', succeed('create_issue', 'project' => project, 'subject' => 'x')['project_identifier']
+    end
+    [1, '1', '#1'].each do |parent|
+      Issue.find(2).update!(parent_issue_id: nil)
+      assert_equal 1, succeed('update_issue', 'id' => 2, 'parent_issue_id' => parent)['parent_id']
+    end
+    [10, '10'].each { |group| assert_equal 10, succeed('get_group', 'group' => group)['id'] }
+  end
+
+  def test_a_version_name_shared_by_two_projects_is_refused_and_an_id_decides
+    shared = Version.create!(project_id: 2, name: 'Same', sharing: 'system', status: 'open')
+    own = Version.create!(project_id: 1, name: 'Same', status: 'open')
+
+    message = /more than one version named "Same".*fixed_version_id.*#{shared.id}, #{own.id}/
+    refuse(message, 'update_issue', 'id' => 1, 'fixed_version' => 'Same')
+    refuse(message, 'create_issue', 'project' => 'ecookbook', 'subject' => 'x', 'fixed_version' => 'Same')
+    assert_nil Issue.find(1).fixed_version_id
+
+    [own, shared].each do |version|
+      succeed('update_issue', 'id' => 1, 'fixed_version_id' => version.id)
+      assert_equal version.id, Issue.find(1).fixed_version_id
+      created = succeed('create_issue', 'project' => 'ecookbook', 'subject' => 'x', 'fixed_version_id' => version.id)
+      assert_equal version.id, Issue.find(created['id']).fixed_version_id
+    end
+  end
+
+  def test_fixed_version_id_accepts_only_versions_the_issue_can_target
+    closed = Version.create!(project_id: 1, name: 'Closed', status: 'closed')
+    foreign = Version.create!(project_id: 2, name: 'Not shared', sharing: 'none', status: 'open')
+
+    [closed.id, foreign.id, 999_999].each do |id|
+      refuse(/No open version with id #{id} is available in ecookbook/, 'update_issue', 'id' => 1, 'fixed_version_id' => id)
+    end
+    refuse(/either fixed_version or fixed_version_id/, 'update_issue',
+           'id' => 1, 'fixed_version' => 'none', 'fixed_version_id' => closed.id)
+  end
+
+  # --- paging ---------------------------------------------------------------
+
+  # Bulk edits give many issues the same timestamp; without a tie-breaker the
+  # database may order them differently for each page.
+  def test_search_pages_do_not_overlap_when_timestamps_are_equal
+    time = Time.utc(2030, 1, 1, 12)
+    ids = Array.new(4) { Issue.generate!(project_id: 1, subject: 'Same moment').id }
+    Issue.where(id: ids).update_all(updated_on: time, created_on: time)
+
+    { nil => ids.reverse, 'updated_on' => ids, 'created_on' => ids, 'created_on:desc' => ids.reverse }.each do |sort, expected|
+      filters = { 'subject' => { 'operator' => '~', 'values' => ['Same moment'] } }
+      pages = [0, 2].flat_map do |offset|
+        arguments = { 'filters' => filters, 'limit' => 2, 'offset' => offset, 'sort' => sort }.compact
+        succeed('search_issues', arguments)['issues'].map { |issue| issue['id'] }
+      end
+      assert_equal expected, pages, sort.inspect
+    end
+  end
+
+  def test_list_users_breaks_ties_between_equal_names
+    assert_queries_match(/ORDER BY .*lastname.*firstname.*id/) { succeed('list_users', {}) }
+  end
+
   # --- changing the tracker -------------------------------------------------
 
   # Redmine 6.1.6 and later offer another tracker only to a token with

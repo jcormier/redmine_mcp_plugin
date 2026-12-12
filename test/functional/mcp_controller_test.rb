@@ -1154,7 +1154,7 @@ class McpControllerTest < Redmine::ControllerTest
     enable_mcp('read_only' => '0')
     parent = Issue.find(1)
     category = parent.project.issue_categories.first
-    version = parent.assignable_versions.first
+    version = Version.create!(project: parent.project, name: 'Unique version name')
     post_mcp rpc('tools/call', { 'name' => 'create_issue',
                                  'arguments' => {
                                    'project' => parent.project.identifier,

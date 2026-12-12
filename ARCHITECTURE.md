@@ -407,7 +407,8 @@ is built while `Settings.read_only?` is true. The controller also rejects a
 forced call to a registered write tool with a plain HTTP 403 before SDK dispatch.
 `Tools::Base#run` independently refuses a write tool, so execution stays
 protected if the controller gate is bypassed or the setting changes after server
-construction. Read-only mode defaults on.
+construction. Read-only mode defaults on, and stays on unless the stored setting
+explicitly turns it off.
 
 ### OAuth scopes narrow Redmine permissions
 
@@ -565,7 +566,9 @@ token endpoint fails without it.
 The plugin migration
 [`CreateDoorkeeperOpenidConnectTables`](db/migrate/20261007120000_create_doorkeeper_openid_connect_tables.rb)
 adds the host-database structures required by that integration. It runs through
-Redmine's plugin migration task and does not create a plugin-owned database.
+Redmine's plugin migration task and does not create a plugin-owned database. Its
+reversal keeps those structures, because another plugin may have created or may
+use them.
 
 ## Loading and tests
 

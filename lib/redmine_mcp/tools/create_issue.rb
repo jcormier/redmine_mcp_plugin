@@ -82,9 +82,9 @@ module RedmineMcp
           attributes['category_id'] = category_id_for(issue, category_name)
         end
 
-        if (version_name = arguments['fixed_version'].presence)
-          attributes['fixed_version_id'] = fixed_version_id_for(issue, version_name)
-        end
+        # A blank name means no version here, as for the other optional names.
+        version_arguments = arguments.slice('fixed_version', 'fixed_version_id').compact_blank
+        attributes.merge!(version_attributes(issue, version_arguments))
 
         if (parent_id = arguments['parent_issue_id'].presence)
           attributes['parent_issue_id'] = parent_issue_id_for(issue, parent_id)

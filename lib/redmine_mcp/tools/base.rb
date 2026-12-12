@@ -111,7 +111,15 @@ module RedmineMcp
 
         def find_project(user, identifier)
           Project.visible(user).find_by(identifier: identifier.to_s) ||
-            Project.visible(user).find_by(id: identifier.to_s.to_i)
+            Project.visible(user).find_by(id: numeric_id(identifier))
+        end
+
+        # The id +value+ spells out, or nil. String#to_i would read "1-webshop"
+        # as 1 and act on an unrelated record.
+        def numeric_id(value)
+          return value.to_i if value.is_a?(Numeric)
+
+          value.to_i if value.to_s.match?(/\A\s*\d+\s*\z/)
         end
 
         # The SDK's entry point is a class method receiving validated arguments
@@ -335,7 +343,7 @@ module RedmineMcp
       # Issue.visible applies roles only; Issue#visible? also applies the token's
       # scopes, so a token cannot change, or read back, an issue it may not read.
       def fetch_issue(id)
-        issue = Issue.visible(user).find_by(id: id.to_i)
+        issue = Issue.visible(user).find_by(id: self.class.numeric_id(id))
         raise ToolError, "No visible issue with id #{id.inspect}" unless issue&.visible?(user)
 
         issue
