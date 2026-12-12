@@ -31,11 +31,8 @@ module RedmineMcp
       private
 
       def perform(arguments)
-        issue = Issue.visible(user).find_by(id: arguments['issue_id'].to_i)
-        raise ToolError, "No visible issue with id #{arguments['issue_id'].inspect}" if issue.nil?
-
-        other = Issue.visible(user).find_by(id: arguments['issue_to_id'].to_i)
-        raise ToolError, "No visible issue with id #{arguments['issue_to_id'].inspect}" if other.nil?
+        issue = fetch_issue(arguments['issue_id'])
+        other = fetch_issue(arguments['issue_to_id'])
 
         # The source project only, as core's IssueRelationsController does.
         # Visibility of the other issue is already established above.

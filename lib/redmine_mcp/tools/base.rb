@@ -109,6 +109,11 @@ module RedmineMcp
           end
         end
 
+        def find_project(user, identifier)
+          Project.visible(user).find_by(identifier: identifier.to_s) ||
+            Project.visible(user).find_by(id: identifier.to_s.to_i)
+        end
+
         # The SDK's entry point is a class method receiving validated arguments
         # as keywords plus the per-request `server_context`. Identity and OAuth
         # scopes travel in that context; this instantiates a per-request runner
@@ -266,6 +271,13 @@ module RedmineMcp
         raise ToolError, 'You do not have permission to do that' unless user.allowed_to?(permission, project)
       end
 
+      # authorize! applies the token's scopes, Issue#notes_addable? the role's
+      # per-tracker rule; a journal created through init_journal checks neither.
+      def authorize_note!(issue)
+        authorize!(:add_issue_notes, issue.project)
+        raise ToolError, 'You do not have permission to do that' unless issue.notes_addable?(user)
+      end
+
       # Queues uploads on an existing issue. Core also requires
       # Issue#attachments_addable? there, which applies per-tracker permissions
       # that the tool's own permission gate does not.
@@ -309,14 +321,24 @@ module RedmineMcp
       def fetch_project(identifier)
         raise ToolError, 'project is required' if identifier.blank?
 
-        project = Project.visible(user).find_by(identifier: identifier.to_s) ||
-                  Project.visible(user).find_by(id: identifier.to_s.to_i)
+        project = self.class.find_project(user, identifier)
         # Deliberately the same message whether the project does not exist or is
         # merely invisible: distinguishing them confirms the existence of
         # projects the caller cannot see.
         raise ToolError, "No visible project matching #{identifier.inspect}" if project.nil?
 
         project
+      end
+
+      # For tools that write to an issue without requiring view_issues up front:
+      # it is a read scope, so it cannot join their write-tier challenge.
+      # Issue.visible applies roles only; Issue#visible? also applies the token's
+      # scopes, so a token cannot change, or read back, an issue it may not read.
+      def fetch_issue(id)
+        issue = Issue.visible(user).find_by(id: id.to_i)
+        raise ToolError, "No visible issue with id #{id.inspect}" unless issue&.visible?(user)
+
+        issue
       end
 
       # Checks module availability before permission so a disabled wiki reports

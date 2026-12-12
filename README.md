@@ -165,9 +165,9 @@ token scopes; tools denied by the user's role remain hidden.
 | Wiki pages | `list_wiki_pages`, `get_wiki_page` | `view_wiki_pages` |
 | Metadata | `list_enumerations` | None |
 | Users | `list_users` | Filtered by Redmine principal visibility |
-| Issue custom fields | `list_issue_custom_fields` | `add_issues` |
+| Issue custom fields | `list_issue_custom_fields` (pass `project` for a new issue, or `issue_id` for an existing one) | `add_issues`; `edit_issues` for an existing issue |
 | Create an issue | `create_issue` (optional `custom_fields`, by id or name; see `list_issue_custom_fields`) | `add_issues`; read-only mode must be disabled |
-| Update an issue | `update_issue` | `edit_issues`; private notes also require `set_notes_private`; read-only mode must be disabled |
+| Update an issue | `update_issue` (optional `custom_fields`, as on `create_issue`) | `edit_issues`; notes also require `add_issue_notes`, private notes `set_notes_private`; read-only mode must be disabled |
 | Issue relations | `add_issue_relation` | `manage_issue_relations`; read-only mode must be disabled |
 | Add an issue note | `add_issue_note` | `add_issue_notes`; private notes also require `set_notes_private`; read-only mode must be disabled |
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
@@ -177,9 +177,18 @@ token scopes; tools denied by the user's role remain hidden.
 | Create a wiki page | `create_wiki_page` | `edit_wiki_pages`; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |
 
-Issue creation and updates accept status, category, target version, and parent issue.
-Setting a parent also requires `manage_subtasks`. Redmine's workflow and safe
-attributes still decide which changes are allowed.
+Issue creation and updates accept status, category, target version, parent issue,
+start and due date, estimated hours, privacy, and custom fields. On update, `none`
+clears the category, version, parent, dates, and estimate. Setting a parent also
+requires `manage_subtasks`, and changing an issue's privacy requires `set_issues_private`
+(or `set_own_issues_private` on your own issues). Changing the tracker also requires
+`add_issues`, as in Redmine itself. OAuth clients are not asked for the two privacy
+scopes at sign-in; they are challenged for one when they first need it.
+Redmine's workflow and safe attributes still decide which changes are allowed. A field
+the caller may not set is refused with an error, and nothing from that call is saved.
+
+A token that may write but lacks `view_issues` cannot change, relate, comment on, or log
+time on an issue, because it may not read it.
 
 `search_issues` accepts native Redmine filters through `filters`, including named
 assignees/authors, status, dates, custom fields, and native numeric IDs. Conditions

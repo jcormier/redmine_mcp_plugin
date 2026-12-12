@@ -47,9 +47,7 @@ module RedmineMcp
 
       def target(arguments)
         if (id = arguments['issue_id'].presence)
-          issue = Issue.visible(user).find_by(id: id.to_i)
-          raise ToolError, "No visible issue with id #{id.inspect}" if issue.nil?
-
+          issue = fetch_issue(id)
           [issue, issue.project]
         elsif (identifier = arguments['project'].presence)
           [nil, fetch_project(identifier)]

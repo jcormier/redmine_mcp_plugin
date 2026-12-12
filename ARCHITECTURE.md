@@ -446,6 +446,15 @@ records. Record lookups start from a visible scope, and project-specific
 operations additionally authorize against that project where required. Nested
 data uses its own visibility API where Redmine provides one.
 
+Tools that write to an issue look it up with `Tools::Base#fetch_issue`, which
+re-checks `Issue#visible?` so that a write-only token cannot reach an issue it may
+not read. `view_issues` is not part of their declared permissions, because a
+write-tier challenge must not carry a read scope.
+
+Issue attributes go through core's `safe_attributes=`, which silently drops what the
+role, tracker, or workflow does not allow. `IssueAttributes#ensure_applied!` turns
+every dropped value into a tool error before the issue is saved.
+
 `GetIssue` uses `Issue#visible_journals_with_index` so private notes respect both
 role permissions and OAuth scopes, including core's exception for the note's
 author. `GetGroup` filters member users independently through `User.visible`;

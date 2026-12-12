@@ -27,7 +27,10 @@ module RedmineMcp
           'parent_issue_id' => { 'type' => %w[integer string],
                                  'description' => 'Parent issue id, or "none" to make it a top-level issue. ' \
                                                   'Requires the manage_subtasks permission.' },
-          'notes' => { 'type' => 'string', 'description' => 'Optional comment to add with the update.' },
+          **SHARED_PROPERTIES,
+          'notes' => { 'type' => 'string',
+                       'description' => 'Optional comment to add with the update. ' \
+                                        'Requires the add_issue_notes permission.' },
           'private' => { 'type' => 'boolean', 'description' => 'Mark the note private when notes are provided.' },
           'uploads' => Uploads::SCHEMA
         },
@@ -38,6 +41,8 @@ module RedmineMcp
       def self.required_permissions(arguments = {}, user: User.current)
         permissions = super
         permissions += %i[manage_subtasks] if arguments.key?('parent_issue_id')
+        permissions += IssueAttributes.permissions_for_update(user, arguments['id'], arguments)
+        permissions += %i[add_issue_notes] if arguments['notes'].present?
         permissions += %i[set_notes_private] if arguments['notes'].present? && arguments['private'] == true
         permissions
       end
@@ -45,8 +50,7 @@ module RedmineMcp
       private
 
       def perform(arguments)
-        issue = Issue.visible(user).find_by(id: arguments['id'].to_i)
-        raise ToolError, "No visible issue with id #{arguments['id'].inspect}" if issue.nil?
+        issue = fetch_issue(arguments['id'])
 
         authorize!(:edit_issues, issue.project)
 
@@ -114,6 +118,8 @@ module RedmineMcp
           attributes['parent_issue_id'] = parent_issue_id_for(issue, arguments['parent_issue_id'])
         end
 
+        attributes.merge!(shared_attributes(arguments))
+
         if arguments.key?('notes')
           notes = arguments['notes'].to_s
           raise ToolError, 'notes must not be empty' if notes.strip.empty?
@@ -141,6 +147,10 @@ module RedmineMcp
           issue.safe_attributes = attributes
           ensure_applied!(issue, attributes)
         end
+        # After the attributes: the note permission can depend on the tracker, and
+        # core checks it against the one the update sets.
+        authorize_note!(issue) if arguments.key?('notes')
+        apply_custom_fields!(issue, arguments['custom_fields'])
         raise ToolError, "Could not update issue: #{issue.errors.full_messages.join('; ')}" unless issue.save
 
         {
@@ -156,6 +166,11 @@ module RedmineMcp
           fixed_version: issue.fixed_version&.name,
           parent_id: issue.parent_id,
           done_ratio: issue.done_ratio,
+          start_date: issue.start_date&.iso8601,
+          due_date: issue.due_date&.iso8601,
+          estimated_hours: issue.estimated_hours,
+          is_private: issue.is_private?,
+          custom_fields: visible_custom_fields(issue),
           updated_on: iso(issue.updated_on),
           attachments: Uploads.summarize(attached)
         }

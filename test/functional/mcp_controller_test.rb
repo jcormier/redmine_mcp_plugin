@@ -1480,7 +1480,7 @@ class McpControllerTest < Redmine::ControllerTest
                                  'arguments' => { 'id' => 1, 'notes' => 'Private update', 'private' => true } }),
              oauth_headers(User.find(2), scopes: 'edit_issues')
     assert_response :forbidden
-    assert_includes response.headers['WWW-Authenticate'], 'scope="edit_issues set_notes_private"'
+    assert_includes response.headers['WWW-Authenticate'], 'scope="edit_issues add_issue_notes set_notes_private"'
     assert_not Journal.exists?(notes: 'Private update')
   end
 

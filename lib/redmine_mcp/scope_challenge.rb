@@ -32,6 +32,8 @@ module RedmineMcp
       edit_time_entries: :write,
       add_issue_notes: :write,
       set_notes_private: :write,
+      set_issues_private: :write,
+      set_own_issues_private: :write,
       manage_versions: :write,
       edit_wiki_pages: :write
     }.freeze

@@ -29,10 +29,9 @@ module RedmineMcp
       private
 
       def perform(arguments)
-        issue = Issue.visible(user).find_by(id: arguments['id'].to_i)
-        raise ToolError, "No visible issue with id #{arguments['id'].inspect}" if issue.nil?
+        issue = fetch_issue(arguments['id'])
 
-        authorize!(:add_issue_notes, issue.project)
+        authorize_note!(issue)
         uploads = arguments['uploads'].presence
         raise ToolError, 'notes must not be empty' if arguments['notes'].to_s.strip.empty? && uploads.nil?
 
