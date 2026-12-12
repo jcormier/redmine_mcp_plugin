@@ -29,6 +29,7 @@ module RedmineMcp
 
         {
           title: page.title,
+          url: wiki_page_url(project, page),
           project_identifier: project.identifier,
           version: page.content&.version,
           text: page.content&.text,

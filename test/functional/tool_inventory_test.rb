@@ -14,6 +14,8 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
            :wiki_pages, :wiki_contents, :custom_fields, :custom_fields_projects,
            :custom_fields_trackers, :custom_values
 
+  BASE_URL = 'https://redmine.test/sub'
+
   def setup
     Setting.plugin_redmine_mcp = RedmineMcp::Settings::DEFAULTS.merge('read_only' => '1')
     Setting.clear_cache
@@ -226,6 +228,61 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
       assert_not result[:isError], result[:content]&.first&.dig(:text)
       assert result[:structuredContent][:created]
       assert_equal 'McpSurfaceRefactor', result[:structuredContent][:title]
+    end
+  end
+
+  # --- web links ------------------------------------------------------------
+
+  def test_read_tools_link_each_record
+    user = User.find(1)
+    assert_equal "#{BASE_URL}/issues/1", content_as(user, 'get_issue', 'id' => 1)[:url]
+    assert_equal "#{BASE_URL}/projects/ecookbook", content_as(user, 'get_project', 'project' => 1)[:url]
+
+    { 'search_issues' => [:issues, ->(row) { "issues/#{row[:id]}" }],
+      'list_projects' => [:projects, ->(row) { "projects/#{row[:identifier]}" }],
+      'list_versions' => [:versions, ->(row) { "versions/#{row[:id]}" }],
+      'list_wiki_pages' => [:pages, ->(row) { "projects/ecookbook/wiki/#{ERB::Util.url_encode(row[:title])}" }] }
+      .each do |name, (key, path)|
+      rows = content_as(user, name, name == 'list_projects' ? {} : { 'project' => 'ecookbook' })[key]
+
+      assert rows.any?, name
+      rows.each { |row| assert_equal "#{BASE_URL}/#{path.call(row)}", row[:url], name }
+    end
+  end
+
+  def test_write_tools_link_the_record_they_wrote
+    User.current = user = User.find(1)
+    with_read_only_off do
+      issue = content_as(user, 'create_issue', 'project' => 'ecookbook', 'tracker' => 'Bug', 'subject' => 'Linked')
+      assert_equal "#{BASE_URL}/issues/#{issue[:id]}", issue[:url]
+      assert_equal issue[:url], content_as(user, 'update_issue', 'id' => issue[:id], 'subject' => 'Renamed')[:url]
+      assert_equal issue[:url], content_as(user, 'add_issue_note', 'id' => issue[:id], 'notes' => 'Hi')[:url]
+
+      version = content_as(user, 'create_version', 'project' => 'ecookbook', 'name' => 'Linked')
+      assert_equal "#{BASE_URL}/versions/#{version[:id]}", version[:url]
+    end
+  ensure
+    User.current = nil
+  end
+
+  def test_wiki_links_escape_the_title_and_route_to_the_page
+    user = User.find(1)
+    with_read_only_off do
+      written = content_as(user, 'create_wiki_page',
+                           'project' => 'ecookbook', 'title' => 'Árlista 100%', 'text' => 'hello')
+      assert_equal "#{BASE_URL}/projects/ecookbook/wiki/%C3%81rlista_100%25", written[:url]
+      assert_equal written[:url],
+                   content_as(user, 'get_wiki_page', 'project' => 'ecookbook', 'title' => written[:title])[:url]
+
+      route = Rails.application.routes.recognize_path(written[:url].delete_prefix(BASE_URL))
+      assert_equal({ controller: 'wiki', action: 'show', project_id: 'ecookbook', id: written[:title].b }, route)
+    end
+  end
+
+  def test_links_fall_back_to_the_configured_host_without_a_request_address
+    with_settings(protocol: 'https', host_name: 'configured.example.com/redmine') do
+      tool = RedmineMcp::Tools::GetIssue.new(User.find(1))
+      assert_equal 'https://configured.example.com/redmine/issues/1', tool.run('id' => 1).structured_content[:url]
     end
   end
 
@@ -472,7 +529,7 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
   def build_server(user)
     RedmineMcp::McpServer.build(
       tools: RedmineMcp::Registry.all.select { |tool| tool.available_to?(user, oauth_scopes: nil) },
-      server_context: { user: user, auth: { mode: :api_key } }
+      server_context: { user: user, auth: { mode: :api_key }, base_url: BASE_URL }
     )
   end
 
@@ -480,6 +537,12 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
     build_server(user).handle(
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: name, arguments: arguments } }
     )
+  end
+
+  def content_as(user, name, arguments = {})
+    result = call_as(user, name, arguments)[:result]
+    assert_not result[:isError], result[:content]&.first&.dig(:text)
+    result[:structuredContent]
   end
 
   def tools_list(server)

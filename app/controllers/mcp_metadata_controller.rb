@@ -57,7 +57,8 @@ class McpMetadataController < ApplicationController
   end
 
   def root_url_without_trailing_slash
-    request.base_url + (Redmine::Utils.relative_url_root.presence || '')
+    # Same sub-path rule as McpController#public_base_url.
+    request.base_url + (request.script_name.presence || Redmine::Utils.relative_url_root.to_s)
   end
 
   def mcp_resource_url

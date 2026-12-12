@@ -31,7 +31,8 @@ module RedmineMcp
         limit  = limit_for(arguments)
         offset = offset_for(arguments)
         rows   = (pages.slice(offset, limit) || []).map do |page|
-          { title: page.title, version: page.content&.version, updated_on: iso(page.updated_on) }
+          { title: page.title, url: wiki_page_url(project, page),
+            version: page.content&.version, updated_on: iso(page.updated_on) }
         end
         paged(total: pages.size, offset: offset, key: :pages, rows: rows)
       end

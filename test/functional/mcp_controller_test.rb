@@ -677,6 +677,33 @@ class McpControllerTest < Redmine::ControllerTest
     assert_equal ['2026-07-28'], json_body['result']['supportedVersions']
   end
 
+  def test_instructions_and_record_links_use_the_address_the_client_reached
+    @request.host = 'tasks.example.com'
+    post_mcp rpc('initialize', initialize_params('2025-06-18')), api_key_headers(User.find(2))
+    assert_includes json_body['result']['instructions'], 'This Redmine is at http://tasks.example.com.'
+
+    post_mcp rpc('server/discover'), api_key_headers(User.find(2))
+    assert_includes json_body['result']['instructions'], 'This Redmine is at http://tasks.example.com.'
+
+    post_mcp rpc('tools/call', { name: 'get_issue', arguments: { id: 1 } }), api_key_headers(User.find(2))
+    assert_equal 'http://tasks.example.com/issues/1', json_body['result']['structuredContent']['url']
+  end
+
+  def test_links_keep_a_sub_path_known_only_from_the_request
+    @request.set_header('SCRIPT_NAME', '/redmine')
+    post_mcp rpc('tools/call', { name: 'get_issue', arguments: { id: 1 } }), api_key_headers(User.find(2))
+
+    assert_equal 'http://test.host/redmine/issues/1', json_body['result']['structuredContent']['url']
+  end
+
+  def test_links_keep_a_configured_sub_path_the_proxy_stripped
+    Redmine::Utils.stubs(:relative_url_root).returns('/redmine')
+    @request.set_header('SCRIPT_NAME', '')
+    post_mcp rpc('tools/call', { name: 'get_issue', arguments: { id: 1 } }), api_key_headers(User.find(2))
+
+    assert_equal 'http://test.host/redmine/issues/1', json_body['result']['structuredContent']['url']
+  end
+
   def test_initialize_echoes_supported_handshake_version
     post_mcp rpc('initialize', initialize_params('2025-06-18')), api_key_headers(User.find(2))
     assert_equal '2025-06-18', json_body['result']['protocolVersion']

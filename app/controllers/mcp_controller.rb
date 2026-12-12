@@ -244,7 +244,9 @@ class McpController < ApplicationController
   end
 
   def public_base_url
-    request.base_url + (Redmine::Utils.relative_url_root.presence || '')
+    # A sub-path mount may be known only from the request; the setting covers a
+    # proxy that strips the prefix before forwarding.
+    request.base_url + (request.script_name.presence || Redmine::Utils.relative_url_root.to_s)
   end
 
   def render_rpc(payload, status)

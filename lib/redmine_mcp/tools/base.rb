@@ -196,6 +196,20 @@ module RedmineMcp
         @base_url.presence || "#{Setting.protocol}://#{Setting.host_name}"
       end
 
+      # Browser links returned with each record. Without one, a model asked for a
+      # link tends to invent a plausible host name.
+      def issue_url(issue)     = web_url('issues', issue.id)
+      def project_url(project) = web_url('projects', project.identifier)
+      def version_url(version) = web_url('versions', version.id)
+
+      def wiki_page_url(project, page)
+        web_url('projects', project.identifier, 'wiki', page.title)
+      end
+
+      def web_url(*segments)
+        [public_base_url, *segments.map { |segment| ERB::Util.url_encode(segment.to_s) }].join('/')
+      end
+
       # Runs one tool call and returns an `MCP::Tool::Response`. The SDK has
       # already validated arguments against the schema by this point, so this
       # repeats the execution policy as a backstop and runs the body.

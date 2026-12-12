@@ -52,6 +52,7 @@ module RedmineMcp
       def summarise(version, include_totals)
         data = {
           id: version.id,
+          url: version_url(version),
           name: version.name,
           description: version.description.presence,
           status: version.status,

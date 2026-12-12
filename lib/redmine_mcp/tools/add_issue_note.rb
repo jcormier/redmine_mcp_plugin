@@ -47,7 +47,8 @@ module RedmineMcp
         attached = uploads ? queue_uploads!(issue, uploads) : []
         raise ToolError, "Could not add note: #{issue.errors.full_messages.join('; ')}" unless issue.save
 
-        { issue_id: issue.id, journal_id: issue.current_journal&.id, created_on: iso(issue.current_journal&.created_on),
+        { issue_id: issue.id, url: issue_url(issue), journal_id: issue.current_journal&.id,
+          created_on: iso(issue.current_journal&.created_on),
           attachments: Uploads.summarize(attached) }
       end
     end

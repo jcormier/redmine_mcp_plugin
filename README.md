@@ -195,6 +195,11 @@ caller's roles would grant it, because that version's search cannot apply the
 token's narrowing; Redmine 7 narrows the search itself and keeps the filter. Spent-time filters and issue/version totals count only visible
 records.
 
+Issue, project, version, and wiki page results carry a `url` that opens the record
+in a browser. It is built on the address the client uses to reach `/mcp`, so connect
+clients through the address your users open. The server instructions name the same
+address.
+
 Tool arguments are validated against their declared schemas. The paginated
 tools (`list_projects`, `search_issues`, `list_wiki_pages`, `list_users`, and `list_time_entries`)
 support `limit` and `offset`, report pagination metadata, and cap each page at
@@ -273,7 +278,8 @@ name independently enforces the caller's permissions and record visibility.
 model-facing text:
 
 * **Prompts**: the text of both prompts, and the server instructions every
-  client receives when it connects.
+  client receives when it connects. The server always adds a sentence naming this
+  Redmine's address after them.
 * **Tools**: each tool's description and each parameter's description, as
   sent in `tools/list`. Parameter names, types, and required parameters are not
   editable, because every call is validated against them. Clients usually fetch

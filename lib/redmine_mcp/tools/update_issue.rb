@@ -145,6 +145,7 @@ module RedmineMcp
 
         {
           id: issue.id,
+          url: issue_url(issue),
           subject: issue.subject,
           project_identifier: issue.project.identifier,
           status: issue.status&.name,

@@ -29,6 +29,18 @@ class RedmineMcpMcpServerTest < ActiveSupport::TestCase
     assert_includes result[:instructions], 'Results are already filtered'
   end
 
+  def test_instructions_name_the_base_url_even_when_an_administrator_replaced_them
+    Setting.plugin_redmine_mcp = { 'server_instructions' => 'Custom instructions.' }
+    server = RedmineMcp::McpServer.build(server_context: { base_url: 'https://redmine.test/sub' })
+
+    instructions = server.handle(initialize_request)[:result][:instructions]
+
+    assert instructions.start_with?('Custom instructions.')
+    assert_includes instructions, 'This Redmine is at https://redmine.test/sub.'
+  ensure
+    Setting.clear_cache
+  end
+
   def test_build_answers_a_trivial_ping
     server = RedmineMcp::McpServer.build
 

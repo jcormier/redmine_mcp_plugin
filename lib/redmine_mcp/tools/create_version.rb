@@ -41,6 +41,7 @@ module RedmineMcp
 
         {
           id: version.id,
+          url: version_url(version),
           name: version.name,
           project_identifier: project.identifier,
           status: version.status,
