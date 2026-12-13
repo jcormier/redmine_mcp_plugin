@@ -54,7 +54,7 @@ module RedmineMcp
     # a challenge would reveal who wrote the issue and whether it is private.
     class << self
       def permissions_for_private_issue(user, project)
-        project ? challengeable(user, project, PRIVACY_PERMISSIONS) : []
+        project ? Tools::Base.challengeable(user, project, PRIVACY_PERMISSIONS) : []
       end
 
       def permissions_for_update(user, issue_id, arguments)
@@ -66,11 +66,11 @@ module RedmineMcp
         permissions = []
         if (tracker = new_tracker(issue, arguments['tracker']))
           # Core offers another tracker only to those who may add issues to it.
-          permissions += challengeable(user, issue.project, %i[add_issues], tracker: tracker)
+          permissions += Tools::Base.challengeable(user, issue.project, %i[add_issues], tracker: tracker)
         end
         if arguments.key?('is_private') && issue.is_private? != arguments['is_private']
           candidates = issue.author_id == user.id ? PRIVACY_PERMISSIONS : PRIVACY_PERMISSIONS.first(1)
-          permissions += challengeable(user, issue.project, candidates)
+          permissions += Tools::Base.challengeable(user, issue.project, candidates)
         end
         permissions
       end
@@ -83,24 +83,6 @@ module RedmineMcp
 
         tracker = issue.project.trackers.find_by(name: name.to_s)
         tracker unless tracker&.id == issue.tracker_id
-      end
-
-      # One of +candidates+, any of which is enough: preferably one the token
-      # holds, else one the user's roles in this project grant. Empty when they
-      # grant none, because no scope would help then, wherever else the user may
-      # hold the permission. An administrator is the exception: the admin scope
-      # helps, and the controller asks for it when no role grants the permission.
-      # Pass +tracker+ for a permission that roles can limit to some trackers.
-      def challengeable(user, project, candidates, tracker: nil)
-        permission = candidates.find { |candidate| user.allowed_to?(candidate, project) }
-        permission ||= candidates.find do |candidate|
-          user.roles_for_project(project).any? do |role|
-            tracker ? role.permissions_tracker?(candidate, tracker) : role.allowed_to?(candidate)
-          end
-        end
-        # Not admin?, which is false without the admin scope.
-        permission ||= candidates.first if user[:admin]
-        [permission].compact
       end
     end
 

@@ -27,10 +27,11 @@ module RedmineMcp
         page = wiki.find_page(arguments['title'].to_s)
         raise ToolError, "No wiki page titled #{arguments['title'].inspect}" if page.nil? || !page.visible?(user)
 
+        # A redirect can lead to a page that was moved to another project.
         {
           title: page.title,
-          url: wiki_page_url(project, page),
-          project_identifier: project.identifier,
+          url: wiki_page_url(page.project, page),
+          project_identifier: page.project.identifier,
           version: page.content&.version,
           text: page.content&.text,
           updated_on: iso(page.updated_on)

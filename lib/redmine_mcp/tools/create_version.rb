@@ -22,7 +22,8 @@ module RedmineMcp
           'status' => { 'type' => 'string', 'enum' => %w[open locked closed],
                         'description' => 'Defaults to open.' },
           'sharing' => { 'type' => 'string', 'enum' => %w[none descendants hierarchy tree system],
-                         'description' => 'Version sharing. Defaults to none; system sharing needs admin.' },
+                         'description' => 'Version sharing. Defaults to none. hierarchy and tree need ' \
+                                          'manage_versions on the root project, system needs admin.' },
           'wiki_page_title' => { 'type' => 'string' }
         },
         'required' => %w[project name],
@@ -36,7 +37,9 @@ module RedmineMcp
         authorize!(:manage_versions, project)
 
         version = Version.new(project: project)
-        version.safe_attributes = version_attributes(arguments)
+        attributes = version_attributes(arguments)
+        authorize_sharing!(version, attributes['sharing'])
+        version.safe_attributes = attributes
         raise ToolError, "Could not create version: #{version.errors.full_messages.join('; ')}" unless version.save
 
         {
@@ -49,6 +52,15 @@ module RedmineMcp
           due_date: version.due_date&.iso8601,
           created_on: iso(version.created_on)
         }
+      end
+
+      # Core applies this limit in VersionsController; the model accepts any value.
+      def authorize_sharing!(version, sharing)
+        allowed = version.allowed_sharings(user)
+        return if sharing.nil? || allowed.include?(sharing)
+
+        raise ToolError, "You may not share a version of this project with #{sharing.inspect}; " \
+                         "allowed values: #{allowed.join(', ')}"
       end
 
       def version_attributes(arguments)

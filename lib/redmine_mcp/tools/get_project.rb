@@ -5,7 +5,8 @@ module RedmineMcp
     class GetProject < Base
       tool_name 'get_project'
       title 'Get project'
-      description 'Fetch one project by identifier or numeric id, with its enabled modules and trackers.'
+      description 'Fetch one project by identifier or numeric id, with its enabled modules and trackers, and ' \
+                  'with its issue categories and versions if you may view issues.'
       permission :view_project
       input_schema(
         'type' => 'object',
@@ -21,7 +22,7 @@ module RedmineMcp
 
       def perform(arguments)
         project = fetch_project(arguments['project'])
-        {
+        data = {
           id: project.id,
           url: project_url(project),
           identifier: project.identifier,
@@ -34,10 +35,14 @@ module RedmineMcp
           created_on: iso(project.created_on),
           updated_on: iso(project.updated_on),
           enabled_modules: project.enabled_module_names.sort,
-          trackers: project.trackers.map { |t| { id: t.id, name: t.name } },
-          issue_categories: project.issue_categories.map { |c| { id: c.id, name: c.name } },
-          versions: project.shared_versions.map { |v| { id: v.id, name: v.name, status: v.status } }
+          trackers: project.trackers.map { |t| { id: t.id, name: t.name } }
         }
+        # Left out rather than empty, which would read as "the project has none".
+        if user.allowed_to?(:view_issues, project)
+          data[:issue_categories] = project.issue_categories.map { |c| { id: c.id, name: c.name } }
+          data[:versions] = project.shared_versions.map { |v| { id: v.id, name: v.name, status: v.status } }
+        end
+        data
       end
     end
   end

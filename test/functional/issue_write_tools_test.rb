@@ -361,6 +361,96 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     assert_empty RedmineMcp::OauthScopes.initial & %w[set_issues_private set_own_issues_private]
   end
 
+  # --- clearing and defaulting fields ---------------------------------------
+
+  # Redmine 6.1 ignores a nil assignee instead of clearing it.
+  def test_update_issue_clears_named_fields_with_none
+    Issue.find(1).update_columns(assigned_to_id: DEVELOPER, category_id: 1, fixed_version_id: 2)
+
+    result = succeed('update_issue', 'id' => 1, 'assigned_to' => 'none', 'category' => 'none', 'fixed_version' => 'None')
+
+    issue = Issue.find(1)
+    assert_equal [nil, nil, nil], [issue.assigned_to_id, issue.category_id, issue.fixed_version_id]
+    assert_equal [nil, nil, nil], result.values_at('assigned_to_id', 'category', 'fixed_version')
+  end
+
+  def test_update_issue_refuses_a_blank_assignee
+    Issue.find(1).update_column(:assigned_to_id, DEVELOPER)
+
+    ['', ' '].each do |blank|
+      refuse(/assigned_to must not be empty.*"none"/, 'update_issue', 'id' => 1, 'assigned_to' => blank)
+    end
+    assert_equal DEVELOPER, Issue.find(1).assigned_to_id
+  end
+
+  def test_create_issue_applies_the_default_start_date_setting
+    create = { 'project' => 'ecookbook', 'tracker' => 'Bug', 'subject' => 'x' }
+    today = User.find(MANAGER).today
+
+    with_settings(default_issue_start_date_to_creation_date: '1') do
+      assert_equal today.iso8601, succeed('create_issue', create)['start_date']
+      assert_equal '2020-01-02', succeed('create_issue', create.merge('start_date' => '2020-01-02'))['start_date']
+      assert_nil succeed('create_issue', create.merge('start_date' => 'none'))['start_date']
+    end
+    with_settings(default_issue_start_date_to_creation_date: '0') do
+      assert_nil succeed('create_issue', create)['start_date']
+    end
+  end
+
+  # --- uploads --------------------------------------------------------------
+
+  # Core sets the tracker first, so the file needs permission on the new one.
+  def test_uploads_are_authorized_against_the_tracker_the_update_sets
+    Role.find(1).remove_permission!(:add_issue_notes)
+    upload = Attachment.create!(file: StringIO.new('data'), filename: 'data.txt', author_id: MANAGER)
+    change = { 'id' => 1, 'tracker' => 'Feature request', 'uploads' => [{ 'token' => upload.token }] }
+
+    restrict_manager_to_trackers(:edit_issues, [1])
+    refuse(/permission to attach files/, 'update_issue', change)
+    assert_nil upload.reload.container_id
+    assert_equal 1, Issue.find(1).tracker_id
+
+    Role.find(1).tap { |role| role.set_permission_trackers(:edit_issues, :all) }.save!
+    succeed('update_issue', change)
+    assert_equal Issue.find(1), upload.reload.container
+    assert_includes Issue.find(1).journals.order(:id).last.details.map(&:property), 'attachment'
+  end
+
+  # --- own time entries -----------------------------------------------------
+
+  # The user is Manager (role 1) in ecookbook and Developer (role 2) in
+  # onlinestore; only the role in the entry's project can allow the edit.
+  def test_time_entry_challenge_follows_the_roles_in_the_entrys_project
+    Role.all.each { |role| role.remove_permission!(:edit_time_entries, :edit_own_time_entries) }
+    Role.find(1).add_permission!(:edit_time_entries)
+    Role.find(2).add_permission!(:edit_own_time_entries)
+    scopes = 'view_project view_issues view_time_entries'
+
+    { 'update_time_entry' => { 'comments' => 'Changed' }, 'delete_time_entry' => {} }.each do |name, arguments|
+      entry = TimeEntry.generate!(user_id: MANAGER, author_id: MANAGER, project_id: 1, issue_id: 1)
+      call = arguments.merge('id' => entry.id)
+
+      [scopes, "#{scopes} edit_own_time_entries"].each do |granted|
+        call_tool(name, call, oauth: granted)
+        assert_response :forbidden, "#{name} with #{granted}"
+        assert_match(/scope="[^"]*\bedit_time_entries\b/, response.headers['WWW-Authenticate'])
+      end
+      call_tool(name, call, oauth: "#{scopes} edit_time_entries")
+      assert_not json_body['result']['isError'], name
+    end
+  end
+
+  def test_time_entry_permission_is_not_asked_for_when_no_role_in_the_project_has_it
+    Role.all.each { |role| role.remove_permission!(:edit_time_entries, :edit_own_time_entries) }
+    Role.find(2).add_permission!(:edit_own_time_entries)
+
+    call_tool('update_time_entry', { 'id' => 1, 'comments' => 'Changed' },
+              oauth: 'view_project view_issues view_time_entries')
+
+    assert_match(/permission/, error_text)
+    assert_equal 'My hours', TimeEntry.find(1).comments
+  end
+
   # --- custom fields on an existing issue -----------------------------------
 
   def test_update_issue_sets_and_clears_custom_fields
@@ -421,6 +511,22 @@ class IssueWriteToolsTest < Redmine::ControllerTest
 
     refuse(/permission/, 'list_issue_custom_fields', 'issue_id' => 1, 'tracker' => 'Feature request')
     succeed('list_issue_custom_fields', 'issue_id' => 1)
+  end
+
+  # A role can hold add_issues for some trackers only.
+  def test_list_issue_custom_fields_matches_the_trackers_create_issue_accepts
+    restrict_manager_to_trackers(:add_issues, [3])
+
+    listed = succeed('list_issue_custom_fields', 'project' => 'ecookbook')['tracker']
+    assert_equal 'Support request', listed
+    assert_equal listed, succeed('create_issue', 'project' => 'ecookbook', 'subject' => 'x')['tracker']
+
+    refuse(/may not create Bug issues in ecookbook/, 'list_issue_custom_fields',
+           'project' => 'ecookbook', 'tracker' => 'Bug')
+    refuse(/has no tracker named "Nope"/, 'list_issue_custom_fields', 'project' => 'ecookbook', 'tracker' => 'Nope')
+
+    restrict_manager_to_trackers(:add_issues, [])
+    refuse(/may not create issues/, 'list_issue_custom_fields', 'project' => 'ecookbook')
   end
 
   def test_list_issue_custom_fields_takes_exactly_one_context

@@ -157,7 +157,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Capability | Tools | Required Redmine permission |
 |---|---|---|
 | Identity | `whoami` | None |
-| Projects | `list_projects`, `get_project` | `view_project` |
+| Projects | `list_projects`, `get_project` | `view_project`; the versions and issue categories in `get_project` also require `view_issues` |
 | Issues | `search_issues`, `get_issue` | `view_issues` |
 | Status catalog | `list_statuses` | None |
 | Versions | `list_versions` | `view_issues`; time totals also require `view_time_entries` |
@@ -173,14 +173,14 @@ token scopes; tools denied by the user's role remain hidden.
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
 | Edit or delete own time | `update_time_entry`, `delete_time_entry` | `edit_own_time_entries` or `edit_time_entries`; read-only mode must be disabled; deletion is marked destructive |
-| Create a version | `create_version` | `manage_versions`; read-only mode must be disabled |
+| Create a version | `create_version` | `manage_versions`; `hierarchy` and `tree` sharing require it on the root project, `system` sharing requires an administrator; read-only mode must be disabled |
 | Create a wiki page | `create_wiki_page` | `edit_wiki_pages`; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |
 
 Issue creation and updates accept status, category, target version, parent issue,
 start and due date, estimated hours, privacy, and custom fields. On update, `none`
-clears the category, version, parent, dates, and estimate. Setting a parent also
-requires `manage_subtasks`, and changing an issue's privacy requires `set_issues_private`
+clears the assignee, category, version, parent, dates, and estimate. Setting a parent
+also requires `manage_subtasks`, and changing an issue's privacy requires `set_issues_private`
 (or `set_own_issues_private` on your own issues). Changing the tracker also requires
 `add_issues`, as in Redmine itself. OAuth clients are not asked for the two privacy
 scopes at sign-in; they are challenged for one when they first need it.

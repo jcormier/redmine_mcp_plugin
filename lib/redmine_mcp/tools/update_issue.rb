@@ -96,8 +96,11 @@ module RedmineMcp
 
         if arguments.key?('assigned_to')
           assigned_value = arguments['assigned_to'].to_s.strip
-          if assigned_value.empty? || assigned_value.casecmp('none').zero?
-            attributes['assigned_to_id'] = nil
+          raise ToolError, 'assigned_to must not be empty; pass "none" to unassign' if assigned_value.empty?
+
+          if none?(assigned_value)
+            # Not nil, which Redmine 6.1 takes for an absent assignee.
+            attributes['assigned_to_id'] = ''
           else
             assignee = find_assignable(issue.project, assigned_value)
             raise ToolError, "#{assigned_value.inspect} is not an assignable user or group on #{issue.project.identifier}" if assignee.nil?
@@ -136,19 +139,15 @@ module RedmineMcp
         # change, because it snapshots them; an empty journal is not saved.
         issue.init_journal(user) unless issue.current_journal
 
-        attached = []
-        if (uploads = arguments['uploads'].presence)
-          attached = queue_uploads!(issue, uploads)
-        end
-
         unless attributes.empty?
           issue.safe_attributes = attributes
           ensure_applied!(issue, attributes)
         end
-        # After the attributes: the note permission can depend on the tracker, and
-        # core checks it against the one the update sets.
+        # After the attributes: the note and attachment permissions can depend on
+        # the tracker, and core checks them against the one the update sets.
         authorize_note!(issue) if arguments.key?('notes')
         apply_custom_fields!(issue, arguments['custom_fields'])
+        attached = (uploads = arguments['uploads'].presence) ? queue_uploads!(issue, uploads) : []
         raise ToolError, "Could not update issue: #{issue.errors.full_messages.join('; ')}" unless issue.save
 
         {

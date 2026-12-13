@@ -8,16 +8,21 @@ module RedmineMcp
   # visibility and workflow read-only/required rules.
   module IssueCustomFields
     class << self
-      # Returns the tracker named +name+ of +project+, or its first tracker when
-      # no name is given.
       def tracker_for(project, name)
-        if name.present?
-          project.trackers.find_by(name: name.to_s) ||
-            raise(ToolError, "Project #{project.identifier} has no tracker named #{name.to_s.inspect}")
-        else
-          project.trackers.first ||
-            raise(ToolError, "Project #{project.identifier} has no trackers")
-        end
+        project.trackers.find_by(name: name.to_s) ||
+          raise(ToolError, "Project #{project.identifier} has no tracker named #{name.to_s.inspect}")
+      end
+
+      # The tracker create_issue would use: +name+, or else the first one +user+
+      # may add issues to, which is core's default and can differ from the
+      # project's first tracker.
+      def tracker_for_new_issue(project, name, user)
+        allowed = Issue.allowed_target_trackers(project, user)
+        tracker = name.present? ? tracker_for(project, name) : allowed.first
+        return tracker if tracker && allowed.include?(tracker)
+
+        kind = tracker ? "#{tracker.name} issues" : 'issues'
+        raise ToolError, "You may not create #{kind} in #{project.identifier}"
       end
 
       # The initial status matters: workflow required/read-only rules are looked

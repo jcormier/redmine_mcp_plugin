@@ -10,7 +10,7 @@ require File.expand_path('../test_helper', __dir__)
 class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
   fixtures :projects, :users, :email_addresses, :roles, :members, :member_roles,
            :groups_users, :issues, :issue_statuses, :trackers, :enumerations,
-           :enabled_modules, :journals, :journal_details, :versions, :wikis,
+           :issue_categories, :projects_trackers, :enabled_modules, :journals, :journal_details, :versions, :wikis,
            :wiki_pages, :wiki_contents, :custom_fields, :custom_fields_projects,
            :custom_fields_trackers, :custom_values
 
@@ -229,6 +229,109 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
       assert result[:structuredContent][:created]
       assert_equal 'McpSurfaceRefactor', result[:structuredContent][:title]
     end
+  end
+
+  # Core sets these limits in its controller, not in the model.
+  def test_create_version_refuses_sharing_the_user_may_not_grant
+    manager = User.find(2)
+    subproject = Project.find(3)
+    Member.create!(project: subproject, principal: manager, role_ids: [1]) unless manager.member_of?(subproject)
+    Member.where(project_id: subproject.root.id, user_id: manager.id).destroy_all
+    manager = User.find(2)
+
+    with_read_only_off do
+      assert_no_difference 'Version.count' do
+        %w[system tree hierarchy].each do |sharing|
+          result = call_as(manager, 'create_version',
+                           'project' => subproject.identifier, 'name' => 'Wide', 'sharing' => sharing)[:result]
+          assert result[:isError], sharing
+          assert_match(/may not share.*"#{sharing}".*none, descendants/, result[:content].first[:text])
+        end
+      end
+
+      created = content_as(manager, 'create_version',
+                           'project' => subproject.identifier, 'name' => 'Narrow', 'sharing' => 'descendants')
+      assert_equal 'descendants', created[:sharing]
+      assert_equal 'system', content_as(User.find(1), 'create_version',
+                                        'project' => subproject.identifier, 'name' => 'Wide', 'sharing' => 'system')[:sharing]
+    end
+  end
+
+  # --- wiki pages that moved ------------------------------------------------
+
+  def test_create_wiki_page_does_not_follow_a_redirect_into_another_project
+    page = moved_wiki_page(to: 2)
+    user = User.find(3)
+    Role.find(2).add_permission!(:edit_wiki_pages, :view_wiki_pages)
+    assert_not page.visible?(user)
+
+    with_read_only_off do
+      assert_no_difference 'WikiPage.count' do
+        [user, User.find(1)].each do |caller|
+          result = call_as(caller, 'create_wiki_page',
+                           'project' => 'ecookbook', 'title' => 'Moving', 'text' => 'overwritten')[:result]
+          assert result[:isError]
+          assert_match(/moved to another project/, result[:content].first[:text])
+        end
+      end
+    end
+    assert_equal 'original', page.content.reload.text
+  end
+
+  def test_create_wiki_page_follows_a_rename_within_the_project
+    page = wiki_page('Old name')
+    page.title = 'New name'
+    page.save!
+
+    with_read_only_off do
+      written = content_as(User.find(1), 'create_wiki_page',
+                           'project' => 'ecookbook', 'title' => 'Old name', 'text' => 'changed')
+      assert_equal ['New_name', false], written.values_at(:title, :created)
+    end
+    assert_equal 'changed', page.content.reload.text
+  end
+
+  def test_get_wiki_page_names_the_project_a_moved_page_is_in
+    page = moved_wiki_page(to: 2)
+
+    found = content_as(User.find(1), 'get_wiki_page', 'project' => 'ecookbook', 'title' => 'Moving')
+
+    assert_equal 'onlinestore', found[:project_identifier]
+    assert_equal "#{BASE_URL}/projects/onlinestore/wiki/Moving", found[:url]
+
+    Role.find(2).add_permission!(:view_wiki_pages)
+    assert_not page.visible?(User.find(3))
+    assert call_as(User.find(3), 'get_wiki_page', 'project' => 'ecookbook', 'title' => 'Moving')[:result][:isError]
+  end
+
+  # Redmine reads a blank title as the start page.
+  def test_create_wiki_page_refuses_a_blank_title
+    with_read_only_off do
+      assert_no_difference 'WikiContentVersion.count' do
+        ['', '  '].each do |title|
+          result = call_as(User.find(1), 'create_wiki_page',
+                           'project' => 'ecookbook', 'title' => title, 'text' => 'overwritten')[:result]
+          assert result[:isError]
+          assert_match(/title must not be empty/, result[:content].first[:text])
+        end
+      end
+    end
+  end
+
+  # --- get_project ----------------------------------------------------------
+
+  def test_get_project_returns_versions_and_categories_only_to_those_who_may_view_issues
+    user = User.find(2)
+    project = content_as(user, 'get_project', 'project' => 'ecookbook')
+    assert_includes project[:versions].pluck(:name), '1.0'
+    assert_includes project[:issue_categories].pluck(:name), 'Printing'
+
+    # Run directly: building a server resets the OAuth scopes set here.
+    user.oauth_scope = %i[view_project]
+    assert_issue_metadata_withheld(user)
+
+    Role.all.each { |role| role.remove_permission!(:view_issues) }
+    assert_issue_metadata_withheld(User.find(2))
   end
 
   # --- web links ------------------------------------------------------------
@@ -518,6 +621,28 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
   def manager_only_issue_field
     IssueCustomField.create!(name: 'Managers only', field_format: 'string', is_for_all: true,
                              tracker_ids: [1], visible: false, role_ids: [1])
+  end
+
+  def assert_issue_metadata_withheld(user)
+    project = RedmineMcp::Tools::GetProject.new(user).run('project' => 'ecookbook').structured_content
+    assert_not project.key?(:versions)
+    assert_not project.key?(:issue_categories)
+    assert_includes project[:trackers].pluck(:name), 'Bug'
+  end
+
+  def wiki_page(title)
+    page = WikiPage.new(wiki: Project.find(1).wiki, title: title)
+    page.save_with_content(WikiContent.new(page: page, text: 'original', author: User.find(1)))
+    page
+  end
+
+  # Leaves a redirect behind in ecookbook, as the rename form does.
+  def moved_wiki_page(to:)
+    EnabledModule.create!(project_id: to, name: 'wiki') unless Project.find(to).module_enabled?(:wiki)
+    page = wiki_page('Moving')
+    page.wiki = Project.find(to).wiki
+    page.save!
+    WikiPage.find(page.id)
   end
 
   def protected_ecookbook_page

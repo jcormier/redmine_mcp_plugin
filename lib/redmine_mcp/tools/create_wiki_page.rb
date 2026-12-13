@@ -40,7 +40,19 @@ module RedmineMcp
         wiki = project.wiki
         raise ToolError, "Project #{project.identifier} has no wiki" if wiki.nil?
 
-        page     = wiki.find_or_new_page(arguments['title'].to_s)
+        title = arguments['title'].to_s
+        # Core reads a blank title as the start page, which this would overwrite.
+        raise ToolError, 'title must not be empty' if title.blank?
+
+        page = wiki.find_or_new_page(title)
+        # A page moved to another project leaves a redirect behind. Everything
+        # authorized so far concerns this project, and the other one may not even
+        # be visible to the caller.
+        if page.wiki_id != wiki.id
+          raise ToolError, "Wiki page #{title.inspect} was moved to another project. " \
+                           'get_wiki_page shows which one, if you may read it'
+        end
+
         # edit_wiki_pages alone does not cover protected pages: core's
         # WikiController#edit/#update also require WikiPage#editable_by?, which
         # demands protect_wiki_pages once a page is protected. user carries the

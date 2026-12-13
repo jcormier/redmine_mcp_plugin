@@ -18,8 +18,8 @@ module RedmineMcp
                          'description' => 'Project identifier or numeric id, for a new issue.' },
           'issue_id' => { 'type' => 'integer', 'description' => 'Id of the existing issue to update.' },
           'tracker' => { 'type' => 'string',
-                         'description' => 'Tracker name. Defaults to the first tracker of the project, or ' \
-                                          'to the current tracker of the issue.' }
+                         'description' => 'Tracker name. Defaults to the first tracker you may create issues ' \
+                                          'with, or to the current tracker of the issue.' }
         },
         'additionalProperties' => false
       )
@@ -51,7 +51,8 @@ module RedmineMcp
       def new_issue(arguments)
         project = fetch_project(arguments['project'])
         authorize!(:add_issues, project)
-        IssueCustomFields.new_issue(project, IssueCustomFields.tracker_for(project, arguments['tracker']), user)
+        tracker = IssueCustomFields.tracker_for_new_issue(project, arguments['tracker'], user)
+        IssueCustomFields.new_issue(project, tracker, user)
       end
 
       # Never saved: changing the tracker only previews the fields it would offer.

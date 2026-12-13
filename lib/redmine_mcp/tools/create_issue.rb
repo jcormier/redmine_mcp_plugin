@@ -50,6 +50,8 @@ module RedmineMcp
         authorize!(:add_issues, project)
 
         issue = Issue.new(project: project, author: user)
+        # Core applies this default in IssuesController, not in the model.
+        issue.start_date = user.today if Setting.default_issue_start_date_to_creation_date?
         attributes = { 'subject' => arguments['subject'].to_s,
                        'description' => arguments['description'].to_s }
 
