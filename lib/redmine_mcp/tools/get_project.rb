@@ -5,7 +5,8 @@ module RedmineMcp
     class GetProject < Base
       tool_name 'get_project'
       title 'Get project'
-      description 'Fetch one project by identifier or numeric id, with its enabled modules and trackers, and ' \
+      description 'Fetch one project by identifier or numeric id, with its enabled modules, trackers and ' \
+                  'visible custom field values, and ' \
                   'with its issue categories and versions if you may view issues.'
       permission :view_project
       input_schema(
@@ -35,7 +36,8 @@ module RedmineMcp
           created_on: iso(project.created_on),
           updated_on: iso(project.updated_on),
           enabled_modules: project.enabled_module_names.sort,
-          trackers: project.trackers.map { |t| { id: t.id, name: t.name } }
+          trackers: project.trackers.map { |t| { id: t.id, name: t.name } },
+          custom_fields: ProjectCustomFields.values(project, user)
         }
         # Left out rather than empty, which would read as "the project has none".
         if user.allowed_to?(:view_issues, project)
