@@ -270,6 +270,36 @@ downloads:
 Only `https` is supported. Redirects are followed at most three times, and each
 hop is checked against the same rules. Proxy environment variables are not used.
 
+### Tools from other plugins
+
+Another Redmine plugin can expose its own tools on this endpoint instead of
+running a second MCP server. Each tool is a subclass of
+`RedmineMcp::Tools::Base`, so it passes through the same discovery,
+read-only, permission, and OAuth scope checks as the built-in tools. Register the
+classes from that plugin's `init.rb`:
+
+```ruby
+if Redmine::Plugin.installed?(:redmine_mcp)
+  RedmineMcp::Registry.register(MyPlugin::Tools::DoSomething, plugin: :my_plugin)
+end
+```
+
+A plugin that Redmine loads before `redmine_mcp` does not see it yet in its
+`init.rb`, so the guard is false there. Such a plugin can register from a
+listener for Redmine's `after_plugins_loaded` hook, which runs once every
+plugin's `init.rb` has.
+
+Registration fails at boot when a class does not inherit `Tools::Base`, reuses a
+built-in tool name, or declares a permission this plugin has no OAuth scope tier
+for (or one in the wrong tier for a read or write tool). Registering the same
+tool name again replaces the earlier class. The settings page's Tools tab shows
+which plugin registered each external tool.
+
+With read-only mode off, the permission of a registered write tool joins the
+scopes requested at sign-in, like those of the built-in write tools. Every OAuth
+application used to sign in must allow that scope, or sign-in fails with
+`invalid_scope`.
+
 ## Prompts
 
 The server also exposes user-invoked prompts through `prompts/list` and
