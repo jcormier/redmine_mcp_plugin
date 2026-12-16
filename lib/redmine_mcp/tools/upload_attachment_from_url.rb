@@ -8,7 +8,7 @@ module RedmineMcp
       description 'Have the Redmine server download a file from an https URL and keep it as a ' \
                   'pending upload. Use it for a link another tool returned, such as a pre-signed ' \
                   'download link; the link must work without your credentials. Returns a token to ' \
-                  'pass in the uploads argument of create_issue, update_issue, or add_issue_note.'
+                  'pass in the uploads argument of create_issue, update_issue, add_issue_note, or create_wiki_page.'
       write true
       input_schema(
         'type' => 'object',

@@ -21,7 +21,7 @@ module RedmineMcp
     NOT_PERMITTED = 'You do not have permission to upload files'
 
     NEXT_STEP = 'Attach it by passing the token in the uploads argument of create_issue, ' \
-                'update_issue, or add_issue_note. Redmine may delete uploads left unattached for more than a day.'
+                'update_issue, add_issue_note, or create_wiki_page. Redmine may delete uploads left unattached for more than a day.'
 
     SCHEMA = {
       'type' => 'array',
@@ -86,8 +86,8 @@ module RedmineMcp
         content_type: attachment.content_type, filesize: attachment.filesize }
     end
 
-    # Queues +entries+ on +issue+ through core's Issue#save_attachments; the
-    # issue's own save then attaches them. Every entry is checked before
+    # Queues +entries+ on +issue+ (or any other attachable record, such as a wiki
+    # page) through core's save_attachments; the record's own save then attaches them. Every entry is checked before
     # anything is queued, so one bad token rejects the whole call rather than
     # attaching part of the set. Returns the queued attachments.
     def queue!(issue, user, entries)

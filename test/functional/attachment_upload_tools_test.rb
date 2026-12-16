@@ -12,7 +12,7 @@ class RedmineMcpAttachmentUploadToolsTest < ActiveSupport::TestCase
            :issues, :issue_statuses, :trackers, :enumerations, :enabled_modules,
            :journals, :journal_details, :attachments, :workflows, :projects_trackers,
            :issue_categories, :versions, :custom_fields, :custom_fields_projects,
-           :custom_fields_trackers, :custom_values
+           :custom_fields_trackers, :custom_values, :wikis, :wiki_pages, :wiki_contents
 
   def setup
     Setting.plugin_redmine_mcp = RedmineMcp::Settings::DEFAULTS.merge('read_only' => '0')
@@ -85,6 +85,90 @@ class RedmineMcpAttachmentUploadToolsTest < ActiveSupport::TestCase
   # Core resolves a token by id and content digest alone, so knowing the file
   # would be enough to claim someone else's upload. The plugin refuses that with
   # the same message as a token that does not exist or is already attached.
+  def test_create_wiki_page_attaches_uploads_to_a_new_page
+    token = upload(@jsmith)
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'MCP_upload_page',
+                                               'text' => 'h1. Files', 'uploads' => [{ 'token' => token }])
+
+    assert_not result[:isError], result.inspect
+    page = Project.find(1).wiki.find_page('MCP_upload_page')
+    assert_equal ['notes.txt'], page.attachments.map(&:filename)
+    assert_equal ['notes.txt'], result[:structuredContent][:attachments].pluck(:filename)
+    assert result[:structuredContent][:created]
+  end
+
+  def test_create_wiki_page_attaches_to_an_existing_page_without_touching_its_text
+    page = Project.find(1).wiki.find_page('CookBook_documentation')
+    version = page.content.version
+    text = page.content.text
+    files = page.attachments.count
+    token = upload(@jsmith)
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'uploads' => [{ 'token' => token, 'description' => 'Notes' }])
+
+    assert_not result[:isError], result.inspect
+    page.reload
+    assert_equal files + 1, page.attachments.count
+    assert_equal 'Notes', page.attachments.order(:id).last.description
+    assert_equal version, page.content.version
+    assert_equal text, page.content.text
+    assert_equal version, result[:structuredContent][:version]
+  end
+
+  def test_create_wiki_page_replaces_text_and_attaches_in_one_call
+    token = upload(@jsmith)
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'text' => 'Rewritten', 'uploads' => [{ 'token' => token }])
+
+    assert_not result[:isError], result.inspect
+    page = Project.find(1).wiki.find_page('CookBook_documentation')
+    assert_equal 'Rewritten', page.content.text
+    assert_includes page.attachments.map(&:filename), 'notes.txt'
+  end
+
+  def test_create_wiki_page_needs_text_for_a_new_page_and_text_or_uploads_for_an_old_one
+    token = upload(@jsmith)
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'MCP_no_such_page',
+                                               'uploads' => [{ 'token' => token }])
+    assert result[:isError]
+    assert_match(/text is required/, text(result))
+    assert_nil Project.find(1).wiki.find_page('MCP_no_such_page')
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation')
+    assert result[:isError]
+    assert_match(/Give text, uploads, or both/, text(result))
+  end
+
+  def test_create_wiki_page_with_a_bad_token_changes_nothing
+    page = Project.find(1).wiki.find_page('CookBook_documentation')
+    version = page.content.version
+    mine = upload(@jsmith)
+    theirs = upload(User.find(3), filename: 'theirs.txt', content: 'other')
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'text' => 'Should not land',
+                                               'uploads' => [{ 'token' => mine }, { 'token' => theirs }])
+
+    assert result[:isError]
+    assert_match(/not a pending upload of yours/, text(result))
+    assert_equal version, page.reload.content.version
+    assert_nil Attachment.find_by_token(mine).container
+  end
+
+  def test_create_wiki_page_does_not_attach_to_a_protected_page_without_the_permission
+    page = Project.find(1).wiki.find_page('CookBook_documentation')
+    page.update_column(:protected, true)
+    Role.find(1).remove_permission!(:protect_wiki_pages)
+    files = page.attachments.count
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'uploads' => [{ 'token' => upload(@jsmith) }])
+
+    assert result[:isError]
+    assert_equal files, page.reload.attachments.count
+  end
+
   def test_tokens_of_other_users_unknown_or_attached_are_refused_alike
     foreign = upload(User.find(3))
     attached = Attachment.find(1).token

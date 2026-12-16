@@ -11,7 +11,8 @@ module RedmineMcp
     class CreateWikiPage < Base
       tool_name 'create_wiki_page'
       title 'Create or update wiki page'
-      description 'Create a wiki page, or replace the text of an existing one.'
+      description 'Create a wiki page, replace the text of an existing one, or attach files to one. ' \
+                  'Attaching files without text leaves the page text and its history as they are.'
       permission :edit_wiki_pages
       write true
       annotations(read_only_hint: false, destructive_hint: false, idempotent_hint: true)
@@ -21,10 +22,13 @@ module RedmineMcp
           'project' => { 'type' => %w[string integer],
                          'description' => 'Project identifier or numeric id.' },
           'title' => { 'type' => 'string', 'description' => 'Wiki page title.' },
-          'text' => { 'type' => 'string', 'description' => 'Full page text, replacing any existing text.' },
-          'comments' => { 'type' => 'string', 'description' => 'Optional edit comment.' }
+          'text' => { 'type' => 'string',
+                      'description' => 'Full page text, replacing any existing text. Required for a new page; ' \
+                                       'omit it to only attach files to an existing page.' },
+          'comments' => { 'type' => 'string', 'description' => 'Optional edit comment.' },
+          'uploads' => Uploads::SCHEMA
         },
-        'required' => %w[project title text],
+        'required' => %w[project title],
         'additionalProperties' => false
       )
 
@@ -59,16 +63,18 @@ module RedmineMcp
         # token's OAuth scopes here, so the check is scope-narrowed as well.
         raise ToolError, 'You do not have permission to do that' unless page.editable_by?(user)
 
-        was_new  = page.new_record?
-        content  = page.content || WikiContent.new(page: page)
-        content.text = arguments['text'].to_s
-        content.comments = arguments['comments'].presence
-        content.author = user
-
-        unless page.save_with_content(content)
-          messages = (page.errors.full_messages + content.errors.full_messages).uniq
-          raise ToolError, "Could not save wiki page: #{messages.join('; ')}"
+        was_new = page.new_record?
+        text    = arguments['text']
+        uploads = Array(arguments['uploads'])
+        if was_new && text.nil?
+          raise ToolError, "Wiki page #{title.inspect} does not exist yet; text is required to create it"
         end
+        raise ToolError, 'Give text, uploads, or both' if text.nil? && uploads.empty?
+
+        # Core's wiki#add_attachment needs no more than this tool already
+        # checked: edit_wiki_pages and WikiPage#editable_by?.
+        attached = Uploads.queue!(page, user, uploads)
+        text.nil? ? page.attach_saved_attachments : save_text!(page, text, arguments['comments'])
 
         {
           title: page.title,
@@ -76,8 +82,21 @@ module RedmineMcp
           project_identifier: project.identifier,
           version: page.content&.version,
           created: was_new,
-          updated_on: iso(page.updated_on)
-        }
+          updated_on: iso(page.updated_on),
+          attachments: (Uploads.summarize(attached) if attached.any?)
+        }.compact
+      end
+
+      # Saving the page attaches the queued uploads through core's after_save.
+      def save_text!(page, text, comments)
+        content = page.content || WikiContent.new(page: page)
+        content.text = text.to_s
+        content.comments = comments.presence
+        content.author = user
+        return if page.save_with_content(content)
+
+        messages = (page.errors.full_messages + content.errors.full_messages).uniq
+        raise ToolError, "Could not save wiki page: #{messages.join('; ')}"
       end
     end
   end

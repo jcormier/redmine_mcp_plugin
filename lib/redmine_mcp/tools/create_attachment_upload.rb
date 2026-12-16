@@ -10,8 +10,8 @@ module RedmineMcp
                   'conversation. POST the raw bytes to upload_url with Content-Type: ' \
                   'application/octet-stream, for example: curl --fail --data-binary @FILE -H ' \
                   '"Content-Type: application/octet-stream" "UPLOAD_URL". The JSON response carries a ' \
-                  'token; pass it in the uploads argument of create_issue, update_issue, or ' \
-                  'add_issue_note. The URL expires after 15 minutes. If your environment cannot reach ' \
+                  'token; pass it in the uploads argument of create_issue, update_issue, add_issue_note, or ' \
+                  'create_wiki_page. The URL expires after 15 minutes. If your environment cannot reach ' \
                   'this Redmine over HTTP, use upload_attachment_content for small files.'
       write true
       input_schema(

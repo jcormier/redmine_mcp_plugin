@@ -12,7 +12,7 @@ module RedmineMcp
       description 'Store a small file (at most 64 KiB) given as base64 as a pending upload. Use ' \
                   'it only when create_attachment_upload cannot be used, because the content passes ' \
                   'through the conversation. Returns a token to pass in the uploads argument of ' \
-                  'create_issue, update_issue, or add_issue_note.'
+                  'create_issue, update_issue, add_issue_note, or create_wiki_page.'
       write true
       input_schema(
         'type' => 'object',
