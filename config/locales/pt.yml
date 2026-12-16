@@ -21,6 +21,8 @@ pt:
       sign_in_scopes_warning: "Estas aplicacoes OAuth nao permitem todos os scopes pedidos no inicio de sessao. O inicio de sessao atraves delas falha com invalid_scope (nos scopes de escrita, quando o modo apenas-leitura estiver desligado). Permita os scopes em falta em Administracao > Aplicacoes, ou desmarque-os abaixo:"
       allowed_origins: Origens adicionais permitidas
       allowed_origins_hint: "Uma por linha, por exemplo https://app.example.com. A origem deste Redmine e sempre permitida. Pedidos sem cabecalho Origin - o caso habitual para clientes MCP fora do browser - nao sao afectados."
+      tool_request_url: Onde pedir ferramentas em falta
+      tool_request_url_hint: "Um endereco http ou https, por exemplo a pagina de nova tarefa de um projeto em qualquer Redmine. Quando um utilizador pede algo que nenhuma ferramenta faz, o cliente e instruido a dize-lo e a sugerir um pedido nesse endereco. Deixe vazio para nao dizer nada."
       max_results: Maximo de resultados por chamada
       max_results_hint: "Limite superior de linhas devolvidas por uma ferramenta. Limitado a %{max}."
       dcr_enabled: Activar registo dinamico de clientes (RFC 7591)

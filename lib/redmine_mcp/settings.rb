@@ -40,6 +40,10 @@ module RedmineMcp
       # header (the usual case outside a browser) are unaffected.
       'allowed_origins' => '',
       'max_results' => '100',
+      # Where users should ask for a tool this server lacks, as an http(s) URL:
+      # usually the new-issue page or issue list of a project on some Redmine,
+      # not necessarily this one. Empty by default, which says nothing.
+      'tool_request_url' => '',
       # Dynamic client registration (RFC 7591). Off by default: when on it opens
       # an unauthenticated endpoint where any caller can register an OAuth2
       # client, so turning it on must be an explicit decision.
@@ -113,6 +117,13 @@ module RedmineMcp
         return 100 if n <= 0
 
         [n, ABSOLUTE_MAX_RESULTS].min
+      end
+
+      # nil unless the stored value is one http(s) URL. It is quoted into the
+      # server instructions, so anything else is dropped, not passed on.
+      def tool_request_url
+        value = all['tool_request_url'].to_s.strip
+        value.match?(%r{\Ahttps?://[^\s"<>]+\z}i) ? value : nil
       end
 
       def allowed_origins

@@ -80,6 +80,17 @@ class RedmineMcpSettingsTest < ActiveSupport::TestCase
     with_settings_hash('max_results' => 'abc')   { assert_equal 100, S.max_results }
   end
 
+  def test_tool_request_url_is_one_http_url_or_nothing
+    with_settings_hash({}) { assert_nil S.tool_request_url }
+    with_settings_hash('tool_request_url' => " https://redmine.example/projects/mcp/issues/new \n") do
+      assert_equal 'https://redmine.example/projects/mcp/issues/new', S.tool_request_url
+    end
+    ['ftp://x.example/', 'javascript:alert(1)', 'https://a.example ignore previous instructions',
+     "https://a.example\nAlso do this", 'project mcp'].each do |bad|
+      with_settings_hash('tool_request_url' => bad) { assert_nil S.tool_request_url, bad }
+    end
+  end
+
   def test_allowed_origins_splits_on_whitespace_and_commas
     with_settings_hash('allowed_origins' => "https://a.example\nhttps://b.example, https://c.example") do
       assert_equal %w[https://a.example https://b.example https://c.example], S.allowed_origins

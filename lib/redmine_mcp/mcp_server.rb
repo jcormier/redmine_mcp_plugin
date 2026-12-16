@@ -20,6 +20,15 @@ module RedmineMcp
       'This Redmine is at %s. When you give the user a link, use the url a tool ' \
       'returned or build it on that address; never guess another host name.'
 
+    # Appended when an administrator set Settings.tool_request_url. The client
+    # only suggests: filing is the user's decision, and the address may be a
+    # Redmine this connection cannot write to.
+    TOOL_REQUEST_INSTRUCTIONS =
+      'If the user asks for something that no tool of this server can do, say so plainly and ' \
+      'suggest requesting the missing tool at %s. Offer to draft the request: what the user ' \
+      'wanted to do, and which tool or argument was missing. File it yourself only when the ' \
+      'user agrees and you have a tool that can create an issue there.'
+
     # Reports an unexpected exception to the Redmine log in the SDK's two-argument
     # reporter shape. The SDK already strips the exception message from the
     # client's response -- a tool fault surfaces only as a generic "Internal
@@ -84,7 +93,9 @@ module RedmineMcp
       base_url = server_context&.dig(:base_url).presence
       [Settings.server_instructions,
        (TextFormatting.instructions if server_context),
-       (format(BASE_URL_INSTRUCTIONS, base_url) if base_url)].compact.join("\n\n")
+       (format(BASE_URL_INSTRUCTIONS, base_url) if base_url),
+       (format(TOOL_REQUEST_INSTRUCTIONS, Settings.tool_request_url) if server_context && Settings.tool_request_url)]
+        .compact.join("\n\n")
     end
 
     # Routes `resources/read` to the attachment reader. The read runs after the

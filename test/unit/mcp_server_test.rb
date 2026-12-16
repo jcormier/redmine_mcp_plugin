@@ -43,6 +43,19 @@ class RedmineMcpMcpServerTest < ActiveSupport::TestCase
     Setting.clear_cache
   end
 
+  def test_instructions_suggest_where_to_request_a_missing_tool_only_when_set
+    context = { base_url: 'https://redmine.test' }
+    without = RedmineMcp::McpServer.build(server_context: context).handle(initialize_request)[:result][:instructions]
+    assert_not_includes without, 'requesting the missing tool'
+
+    Setting.plugin_redmine_mcp = { 'tool_request_url' => 'https://other.example/projects/mcp/issues/new' }
+    with = RedmineMcp::McpServer.build(server_context: context).handle(initialize_request)[:result][:instructions]
+    assert_includes with, 'requesting the missing tool at https://other.example/projects/mcp/issues/new.'
+    assert_includes with, 'only when the user agrees'
+  ensure
+    Setting.clear_cache
+  end
+
   def test_build_answers_a_trivial_ping
     server = RedmineMcp::McpServer.build
 

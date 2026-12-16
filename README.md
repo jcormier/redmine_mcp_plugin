@@ -368,6 +368,16 @@ without the marker gets that section appended at the end, so an edit cannot
 drop the request. Prompt names, titles, descriptions, and arguments are not
 editable.
 
+## Requests for missing tools
+
+Set **Where to request missing tools** in the plugin settings to an `http` or
+`https` address, typically the new-issue page of a project on the Redmine where
+you track this server (it does not have to be this one). The server instructions
+then tell the client: when a user asks for something no tool can do, say so,
+suggest requesting it at that address, and offer to draft the request. The
+client files it itself only if the user agrees and it has a tool that can create
+an issue there. Left empty, the instructions say nothing about it.
+
 ## Text formatting (Textile or Markdown)
 
 Redmine renders issue descriptions, notes and wiki pages in the text formatting

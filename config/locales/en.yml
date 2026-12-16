@@ -21,6 +21,8 @@ en:
       sign_in_scopes_warning: "These OAuth applications do not allow every scope requested at sign-in. Sign-ins through them fail with invalid_scope (for write scopes, once read-only mode is off). Allow the missing scopes in Administration > Applications, or untick them below:"
       allowed_origins: Additional allowed origins
       allowed_origins_hint: "One per line, e.g. https://app.example.com. This Redmine's own origin is always allowed. Requests with no Origin header - the usual case for non-browser MCP clients - are unaffected."
+      tool_request_url: Where to request missing tools
+      tool_request_url_hint: "An http or https address, for example the new-issue page of a project on any Redmine. When a user asks for something no tool can do, the client is told to say so and to suggest filing a request there. Leave empty to say nothing."
       max_results: Maximum results per call
       max_results_hint: "Upper bound on rows any single tool may return. Capped at %{max}."
       dcr_enabled: Enable dynamic client registration (RFC 7591)
