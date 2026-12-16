@@ -70,7 +70,13 @@ module RedmineMcp
           },
           'query' => {
             'type' => 'string',
-            'description' => 'Case-insensitive substring matched against issue subject and description.'
+            'description' => 'Case-insensitive substring matched against issue subject and description, ' \
+                             'and against notes too when search_notes is true.'
+          },
+          'search_notes' => {
+            'type' => 'boolean',
+            'description' => 'Also match query against the notes (comments) you can read, so one query ' \
+                             'searches all of an issue\'s text. Defaults to false.'
           },
           'filters' => {
             'type' => 'object',
@@ -212,11 +218,7 @@ module RedmineMcp
         scope = issue_query.base_scope
 
         if (needle = arguments['query'].presence)
-          pattern = "%#{ActiveRecord::Base.sanitize_sql_like(needle.to_s)}%"
-          scope = scope.where(
-            'LOWER(issues.subject) LIKE LOWER(:p) OR LOWER(issues.description) LIKE LOWER(:p)',
-            p: pattern
-          )
+          scope = scope.merge(text_matches(needle.to_s, arguments['search_notes'] == true))
         end
 
         case arguments['status']
@@ -255,6 +257,22 @@ module RedmineMcp
                       .limit(limit)
                       .map { |issue| summarise(issue) }
         paged(total: total, offset: offset, key: :issues, rows: rows)
+      end
+
+      def text_matches(needle, notes)
+        pattern = "%#{ActiveRecord::Base.sanitize_sql_like(needle)}%"
+        matches = Issue.where('LOWER(issues.subject) LIKE LOWER(:p) OR LOWER(issues.description) LIKE LOWER(:p)',
+                              p: pattern)
+        return matches unless notes
+
+        # Journal.visible applies issue visibility and the role's private-note
+        # rule per project, but not a token's scopes; allowed_to? does.
+        journals = Journal.visible(user).where(journalized_type: 'Issue')
+                          .where('LOWER(journals.notes) LIKE LOWER(?)', pattern)
+        unless user.allowed_to?(:view_private_notes, nil, global: true)
+          journals = journals.where('journals.private_notes = ? OR journals.user_id = ?', false, user.id)
+        end
+        matches.or(Issue.where(id: journals.select(:journalized_id)))
       end
 
       def build_issue_query(arguments)

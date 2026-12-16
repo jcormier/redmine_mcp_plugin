@@ -308,6 +308,65 @@ class McpControllerTest < Redmine::ControllerTest
     end
   end
 
+  # --- query with search_notes ------------------------------------------------
+
+  def search_ids(arguments, headers = api_key_headers(User.find(2)))
+    post_mcp rpc('tools/call', { 'name' => 'search_issues', 'arguments' => arguments }), headers
+    assert_response :success
+    json_body.dig('result', 'structuredContent', 'issues').map { |issue| issue['id'] }
+  end
+
+  def test_query_matches_notes_only_when_search_notes_is_set
+    Journal.find(1).update_columns(notes: 'Zebrawood only in a note', private_notes: false)
+
+    assert_empty search_ids('query' => 'zebrawood')
+    assert_empty search_ids('query' => 'zebrawood', 'search_notes' => false)
+    assert_equal [1], search_ids('query' => 'zebrawood', 'search_notes' => true)
+  end
+
+  def test_query_with_search_notes_still_matches_subject_and_description
+    Journal.find(1).update_columns(notes: 'recipe mentioned in a note')
+
+    with_notes = search_ids('query' => 'recipe', 'search_notes' => true)
+    assert_empty search_ids('query' => 'recipe') - with_notes
+    assert_includes with_notes, 1
+  end
+
+  def test_query_with_search_notes_combines_with_filters
+    Journal.find(1).update_columns(notes: 'Zebrawood only in a note')
+
+    assert_empty search_ids('query' => 'zebrawood', 'search_notes' => true, 'status' => 'closed')
+    assert_equal [1], search_ids('query' => 'zebrawood', 'search_notes' => true, 'status' => 'open')
+  end
+
+  def test_query_with_search_notes_skips_private_notes_the_role_cannot_read
+    Journal.find(1).update_columns(notes: 'Zebrawood in a private note', private_notes: true, user_id: 1)
+
+    Role.find(1).add_permission! :view_private_notes
+    assert_equal [1], search_ids('query' => 'zebrawood', 'search_notes' => true)
+
+    Role.all.each { |role| role.remove_permission! :view_private_notes }
+    assert_empty search_ids('query' => 'zebrawood', 'search_notes' => true)
+  end
+
+  def test_query_with_search_notes_skips_private_notes_without_the_oauth_scope
+    Role.find(1).add_permission! :view_private_notes
+    Journal.find(1).update_columns(notes: 'Zebrawood in a private note', private_notes: true, user_id: 1)
+
+    assert_empty search_ids({ 'query' => 'zebrawood', 'search_notes' => true },
+                            oauth_headers(User.find(2), scopes: 'view_project view_issues'))
+    assert_equal [1], search_ids({ 'query' => 'zebrawood', 'search_notes' => true },
+                                 oauth_headers(User.find(2), scopes: 'view_project view_issues view_private_notes'))
+  end
+
+  def test_query_with_search_notes_skips_notes_on_issues_the_caller_cannot_see
+    Journal.find(1).update_columns(notes: 'Zebrawood only in a note')
+    Issue.find(1).update_columns(is_private: true, author_id: 1, assigned_to_id: nil)
+    Role.all.each { |role| role.update!(issues_visibility: 'default') }
+
+    assert_empty search_ids({ 'query' => 'zebrawood', 'search_notes' => true }, api_key_headers(User.find(8)))
+  end
+
   def test_notes_filters_match_private_notes_with_the_oauth_scope
     Role.find(1).add_permission! :view_private_notes
     Journal.find(1).update_columns(private_notes: true, notes: 'Confidential journal')

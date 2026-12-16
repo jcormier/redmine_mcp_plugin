@@ -205,6 +205,11 @@ the caller may not set is refused with an error, and nothing from that call is s
 A token that may write but lacks `view_issues` cannot change, relate, comment on, or log
 time on an issue, because it may not read it.
 
+`search_issues` matches `query` against subject and description, and with
+`search_notes: true` against the notes the caller may read as well, so one query
+searches all of an issue's text. Private notes are matched only for callers whose
+role and token allow reading them.
+
 `search_issues` accepts native Redmine filters through `filters`, including named
 assignees/authors, status, dates, custom fields, and native numeric IDs. Conditions
 are combined with AND. It searches all statuses by default; use `status: "open"`
