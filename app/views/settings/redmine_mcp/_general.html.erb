@@ -56,7 +56,7 @@
     # Read through Settings, not the tab hash, so the boxes show the default
     # selection on installs saved before this setting existed.
     sign_in_scopes = RedmineMcp::Settings.sign_in_write_scopes
-    offered_scopes = RedmineMcp::OauthScopes.offered_write_scopes
+    offered_scopes = RedmineMcp::OauthScopes.offered_scopes
     uncovered = RedmineMcp::OauthApplications.missing_scopes(
       RedmineMcp::OAUTH_BOOTSTRAP_SCOPES + offered_scopes.select { |scope| sign_in_scopes.include?(scope) }
     )

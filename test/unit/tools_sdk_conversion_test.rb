@@ -35,8 +35,16 @@ class RedmineMcpToolsSdkConversionTest < ActiveSupport::TestCase
   # added to the registry would be a security-relevant regression, so the count
   # is pinned.
   def test_registry_exposes_all_twenty_eight_tools
-    assert_equal 28, ALL_TOOLS.size
-    assert_equal 14, ALL_TOOLS.count(&:write?)
+    assert_equal 28, RedmineMcp::Registry.built_in.size
+    assert_equal 14, RedmineMcp::Registry.built_in.count(&:write?)
+  end
+
+  # The two checklist tools exist only next to the RedmineUP Checklists plugin.
+  def test_optional_tools_follow_the_host_plugins
+    expected = RedmineMcp::Integrations.checklists? ? %w[update_issue_checklists set_checklist_done] : []
+
+    assert_equal expected, RedmineMcp::Registry.optional.map(&:tool_name)
+    assert_equal RedmineMcp::Registry.built_in + RedmineMcp::Registry.optional, ALL_TOOLS
   end
 
   # Each tool's descriptor comes from the SDK DSL now. Constructing to_h forces
@@ -64,7 +72,7 @@ class RedmineMcpToolsSdkConversionTest < ActiveSupport::TestCase
                     add_issue_note create_attachment_upload
                     upload_attachment_from_url upload_attachment_content create_version create_wiki_page
                     create_time_entry update_time_entry delete_time_entry].sort,
-                 write_tools.map { |t| t.to_h[:name] }.sort
+                 RedmineMcp::Registry.built_in.select(&:write?).map { |t| t.to_h[:name] }.sort
     write_tools.each do |tool|
       assert_not tool.to_h[:annotations][:readOnlyHint], "#{tool} is a write tool"
     end

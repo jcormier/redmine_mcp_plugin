@@ -24,14 +24,14 @@ class RedmineMcpRegistryTest < ActiveSupport::TestCase
     RedmineMcp::Registry.register(tool, plugin: :other_plugin)
 
     assert_equal tool, RedmineMcp::Registry.all.last
-    assert_equal RedmineMcp::Registry.built_in, RedmineMcp::Registry.all[0...-1]
+    assert_equal RedmineMcp::Registry.built_in + RedmineMcp::Registry.optional, RedmineMcp::Registry.all[0...-1]
     assert_equal 'other_plugin', RedmineMcp::Registry.source_of(tool)
     assert_nil RedmineMcp::Registry.source_of(RedmineMcp::Tools::WhoAmI)
   end
 
   def test_nothing_is_registered_by_default
     assert_empty RedmineMcp::Registry.external
-    assert_equal RedmineMcp::Registry.built_in, RedmineMcp::Registry.all
+    assert_equal RedmineMcp::Registry.built_in + RedmineMcp::Registry.optional, RedmineMcp::Registry.all
   end
 
   def test_registering_the_same_name_again_replaces_the_tool

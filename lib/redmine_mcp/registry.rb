@@ -7,7 +7,13 @@ module RedmineMcp
   module Registry
     class << self
       def all
-        built_in + external
+        built_in + optional + external
+      end
+
+      # Tools for host plugins that are not requirements. They stay out of
+      # tools/list and tools/call unless the plugin is loaded.
+      def optional
+        Integrations.checklists? ? [Tools::UpdateIssueChecklists, Tools::SetChecklistDone] : []
       end
 
       def built_in
@@ -91,7 +97,7 @@ module RedmineMcp
 
         name = tool.tool_name.to_s
         raise ArgumentError, "#{tool} has no tool_name" if name.empty?
-        if built_in.any? { |built| built.tool_name == name }
+        if (built_in + optional).any? { |built| built.tool_name == name }
           raise ArgumentError, "#{tool} cannot replace the built-in tool #{name}"
         end
 

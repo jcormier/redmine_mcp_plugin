@@ -124,7 +124,7 @@ the scopes for an initial client handshake. In read-only mode these are the read
 bootstrap scopes
 `view_issues view_project view_wiki_pages view_issue_watchers view_time_entries
 view_private_notes`. With read-only mode off they also include the write scopes
-ticked under **Write scopes requested at sign-in** on the settings page (by default
+ticked under **Additional scopes requested at sign-in** on the settings page (by default
 `add_issues edit_issues manage_issue_relations add_issue_watchers
 add_issue_notes manage_versions edit_wiki_pages log_time edit_own_time_entries
 manage_subtasks set_notes_private`). That list is a setting, not derived from the
@@ -181,6 +181,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Update an issue | `update_issue` (optional `custom_fields`, as on `create_issue`) | `edit_issues`; notes also require `add_issue_notes`, private notes `set_notes_private`; read-only mode must be disabled |
 | Issue relations | `add_issue_relation`, `remove_issue_relation` | `manage_issue_relations`; read-only mode must be disabled; removal is marked destructive |
 | Add a watcher | `add_issue_watcher` | `add_issue_watchers`; the watcher must be able to see the issue; read-only mode must be disabled |
+| Checklists (only with the [RedmineUP Checklists](https://www.redmineup.com/pages/plugins/checklists) plugin) | `update_issue_checklists`, `set_checklist_done`; `get_issue` returns `checklists` and `checklist_summary` | `edit_checklists`, `done_checklists`; reading needs `view_checklists`; read-only mode must be disabled for the two tools; `update_issue_checklists` is marked destructive |
 | Add an issue note | `add_issue_note` | `add_issue_notes`; private notes also require `set_notes_private`; read-only mode must be disabled |
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
@@ -196,7 +197,7 @@ also requires `manage_subtasks`, and changing an issue's privacy requires `set_i
 (or `set_own_issues_private` on your own issues). Changing the tracker also requires
 `add_issues`, as in Redmine itself. By default OAuth clients are not asked for the
 two privacy scopes at sign-in; they are challenged for one when they first need it.
-Tick them under **Write scopes requested at sign-in** to request them up front.
+Tick them under **Additional scopes requested at sign-in** to request them up front.
 Sharing can offer versions of the same name from several projects. Such a name is
 refused as `fixed_version`; pass the `fixed_version_id` from `list_versions` instead.
 Redmine's workflow and safe attributes still decide which changes are allowed. A field
@@ -283,6 +284,17 @@ downloads:
 Only `https` is supported. Redirects are followed at most three times, and each
 hop is checked against the same rules. Proxy environment variables are not used.
 
+### Checklists
+
+With the RedmineUP Checklists plugin installed, `get_issue` returns the issue's
+checklist items and a done/total summary, `update_issue_checklists` adds, edits,
+reorders and removes items, and `set_checklist_done` ticks one item. Without that
+plugin none of this is offered. The three checklist scopes (`view_checklists`,
+`edit_checklists`, `done_checklists`) are listed under **Additional scopes
+requested at sign-in** and start unticked: allow them in the OAuth applications,
+then tick them. Until a token holds `view_checklists`, `get_issue` leaves the
+checklist out.
+
 ### Tools from other plugins
 
 Another Redmine plugin can expose its own tools on this endpoint instead of
@@ -308,7 +320,7 @@ for (or one in the wrong tier for a read or write tool). Registering the same
 tool name again replaces the earlier class. The settings page's Tools tab shows
 which plugin registered each external tool.
 
-A registered write tool's permission is offered under **Write scopes requested
+A registered write tool's permission is offered under **Additional scopes requested
 at sign-in** like the built-in ones, and is requested only once an administrator
 ticks it.
 

@@ -21,6 +21,9 @@ module RedmineMcp
       view_issue_watchers: :read,
       view_time_entries: :read,
       view_private_notes: :read,
+      # RedmineUP Checklists. Declared even when that plugin is absent, so a
+      # challenge cannot fail open if a checklist tool is mounted.
+      view_checklists: :read,
 
       admin: :write,
       add_issues: :write,
@@ -36,7 +39,9 @@ module RedmineMcp
       set_issues_private: :write,
       set_own_issues_private: :write,
       manage_versions: :write,
-      edit_wiki_pages: :write
+      edit_wiki_pages: :write,
+      edit_checklists: :write,
+      done_checklists: :write
     }.freeze
 
     # One-hop, directional correlations added to a challenge so a step-up also
@@ -54,6 +59,7 @@ module RedmineMcp
       view_wiki_pages: %i[view_project].freeze,
       view_issue_watchers: %i[view_issues view_project].freeze,
       view_time_entries: %i[view_issues view_project].freeze,
+      view_checklists: %i[view_issues view_project].freeze,
 
       add_issues: %i[add_issue_notes].freeze,
       manage_versions: %i[edit_wiki_pages].freeze

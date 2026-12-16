@@ -91,6 +91,12 @@ module RedmineMcp
           attachments_count: issue.attachments.size,
           custom_fields: visible_custom_fields(issue)
         }
+        # Only with the RedmineUP Checklists plugin, and only for a caller whose
+        # role and token may view checklists.
+        if Integrations.checklists? && user.allowed_to?(:view_checklists, issue.project)
+          payload[:checklists] = Integrations::Checklists.payload(issue)
+          payload[:checklist_summary] = Integrations::Checklists.summary(issue)
+        end
 
         payload.merge!(journals_page(issue, arguments)) if arguments.fetch('include_journals', true)
         payload[:relations]   = relations_for(issue) if arguments['include_relations'] == true
@@ -145,7 +151,12 @@ module RedmineMcp
             private_notes: journal.private_notes?,
             created_on: iso(journal.created_on)
           }
-          row[:details] = journal.visible_details(user).map { |detail| detail_json(detail) } unless notes_only
+          unless notes_only
+            details = journal.visible_details(user).reject do |detail|
+              Integrations.hide_journal_detail?(issue, detail, user)
+            end
+            row[:details] = details.map { |detail| detail_json(detail) }
+          end
           row
         end
       end

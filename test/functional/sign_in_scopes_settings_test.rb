@@ -78,6 +78,6 @@ class RedmineMcpSignInScopesSettingsTest < Redmine::ControllerTest
   private
 
   def complete_scopes
-    RedmineMcp::OAUTH_BOOTSTRAP_SCOPES + RedmineMcp::OauthScopes.offered_write_scopes
+    RedmineMcp::OAUTH_BOOTSTRAP_SCOPES + RedmineMcp::OauthScopes.offered_scopes
   end
 end

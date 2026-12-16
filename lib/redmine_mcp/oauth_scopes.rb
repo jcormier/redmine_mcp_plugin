@@ -38,10 +38,22 @@ module RedmineMcp
     module_function
 
     def initial
-      return OAUTH_BOOTSTRAP_SCOPES if Settings.read_only?
-
+      offered = Settings.read_only? ? offered_read_scopes : offered_scopes
       selected = Settings.sign_in_write_scopes
-      (OAUTH_BOOTSTRAP_SCOPES + offered_write_scopes.select { |scope| selected.include?(scope) }).uniq
+      (OAUTH_BOOTSTRAP_SCOPES + offered.select { |scope| selected.include?(scope) }).uniq
+    end
+
+    # Everything an administrator may add to the read bootstrap at sign-in.
+    def offered_scopes
+      offered_read_scopes + offered_write_scopes
+    end
+
+    # Read scopes of optional host plugins. They are selected like the write
+    # scopes, not added to the bootstrap, because an OAuth application created
+    # before the plugin was installed does not allow them. Unlike the write
+    # scopes they are also requested in read-only mode.
+    def offered_read_scopes
+      Integrations.checklists? ? %w[view_checklists] : []
     end
 
     # Write scopes an administrator may request at sign-in, in registry order:
