@@ -123,10 +123,17 @@ The protected-resource metadata and the `/mcp` authentication challenge advertis
 the scopes for an initial client handshake. In read-only mode these are the read
 bootstrap scopes
 `view_issues view_project view_wiki_pages view_issue_watchers view_time_entries
-view_private_notes`. With read-only mode off they also include the scope of every
-write tool (`add_issues edit_issues manage_issue_relations add_issue_watchers
+view_private_notes`. With read-only mode off they also include the write scopes
+ticked under **Write scopes requested at sign-in** on the settings page (by default
+`add_issues edit_issues manage_issue_relations add_issue_watchers
 add_issue_notes manage_versions edit_wiki_pages log_time edit_own_time_entries
-manage_subtasks set_notes_private set_issues_private set_own_issues_private`),
+manage_subtasks set_notes_private`). That list is a setting, not derived from the
+installed tools: a plugin update or another plugin's tool never adds a scope to
+sign-in, because one scope an OAuth application does not allow fails every sign-in
+through it with `invalid_scope`. The settings page warns about applications that
+lack a ticked scope. Over OAuth, a write tool whose scope is not ticked is hidden,
+and refused without a challenge, unless the token already holds the scope.
+Write scopes are requested up front
 because clients such as Claude do not keep scopes gained
 through step-up across reconnects. `admin` and `edit_time_entries` are still
 requested only through step-up challenges. Each
@@ -187,8 +194,9 @@ start and due date, estimated hours, privacy, and custom fields. On update, `non
 clears the assignee, category, version, parent, dates, and estimate. Setting a parent
 also requires `manage_subtasks`, and changing an issue's privacy requires `set_issues_private`
 (or `set_own_issues_private` on your own issues). Changing the tracker also requires
-`add_issues`, as in Redmine itself. OAuth clients are not asked for the two privacy
-scopes at sign-in; they are challenged for one when they first need it.
+`add_issues`, as in Redmine itself. By default OAuth clients are not asked for the
+two privacy scopes at sign-in; they are challenged for one when they first need it.
+Tick them under **Write scopes requested at sign-in** to request them up front.
 Sharing can offer versions of the same name from several projects. Such a name is
 refused as `fixed_version`; pass the `fixed_version_id` from `list_versions` instead.
 Redmine's workflow and safe attributes still decide which changes are allowed. A field
@@ -295,10 +303,9 @@ for (or one in the wrong tier for a read or write tool). Registering the same
 tool name again replaces the earlier class. The settings page's Tools tab shows
 which plugin registered each external tool.
 
-With read-only mode off, the permission of a registered write tool joins the
-scopes requested at sign-in, like those of the built-in write tools. Every OAuth
-application used to sign in must allow that scope, or sign-in fails with
-`invalid_scope`.
+A registered write tool's permission is offered under **Write scopes requested
+at sign-in** like the built-in ones, and is requested only once an administrator
+ticks it.
 
 ## Prompts
 

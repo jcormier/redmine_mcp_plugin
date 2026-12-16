@@ -544,10 +544,15 @@ or the database must not cross that boundary.
 public protected-resource and authorization-server documents only when both the
 MCP endpoint and OAuth mode are enabled. The protected-resource document
 advertises [`OauthScopes.initial`](lib/redmine_mcp/oauth_scopes.rb): the read
-bootstrap scopes, including `view_private_notes`, plus the write tools' scopes
-when read-only mode is off, because clients that drop step-up grants on reconnect
-could otherwise never hold write authority. `admin` and `edit_time_entries` stay
-step-up only. Authorization-server
+bootstrap scopes, including `view_private_notes`, plus, when read-only mode is
+off, the write scopes an administrator selected
+(`Settings.sign_in_write_scopes`, chosen from `OauthScopes.offered_write_scopes`),
+because clients that drop step-up grants on reconnect could otherwise never hold
+write authority. The selection is never derived from the registry, so registering
+a tool cannot make sign-in ask for a scope an OAuth application refuses.
+`OauthScopes.obtainable?` keeps a tool whose own scope the token lacks and
+sign-in would not request out of discovery, and the controller refuses it
+without a challenge. `admin` and `edit_time_entries` stay step-up only. Authorization-server
 metadata derives the provider's supported scopes and PKCE support from the
 host's Doorkeeper configuration. Scope enumeration failures fall back to the
 bootstrap set. The controller advertises dynamic registration only when that

@@ -361,6 +361,49 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     assert_empty RedmineMcp::OauthScopes.initial & %w[set_issues_private set_own_issues_private]
   end
 
+  # --- write scopes not requested at sign-in --------------------------------
+
+  # Signing in again would not ask for log_time, so a challenge could only
+  # lead to a reconnect that does not help.
+  def test_a_tool_whose_scope_sign_in_does_not_request_is_refused_without_a_challenge
+    untick('log_time')
+    arguments = { 'issue_id' => 1, 'hours' => 1, 'activity' => 'Design' }
+
+    assert_no_difference 'TimeEntry.count' do
+      call_tool('create_time_entry', arguments, oauth: 'view_project view_issues add_issues')
+    end
+    assert_response :forbidden
+    assert_nil response.headers['WWW-Authenticate']
+
+    assert_difference 'TimeEntry.count', 1 do
+      call_tool('create_time_entry', arguments, oauth: 'view_project view_issues log_time')
+    end
+    assert_not json_body['result']['isError']
+  end
+
+  def test_a_tool_whose_scope_sign_in_requests_is_still_challenged
+    call_tool('create_time_entry', { 'issue_id' => 1, 'hours' => 1, 'activity' => 'Design' },
+              oauth: 'view_project view_issues add_issues')
+
+    assert_response :forbidden
+    assert_match(/scope="[^"]*\blog_time\b/, response.headers['WWW-Authenticate'])
+  end
+
+  def test_tools_list_hides_a_tool_whose_scope_sign_in_does_not_request
+    untick('log_time')
+
+    post_rpc('tools/list', {}, oauth_headers('view_project view_issues add_issues'))
+    names = json_body['result']['tools'].pluck('name')
+    assert_includes names, 'create_issue'
+    assert_not_includes names, 'create_time_entry'
+
+    post_rpc('tools/list', {}, oauth_headers('view_project view_issues log_time'))
+    assert_includes json_body['result']['tools'].pluck('name'), 'create_time_entry'
+
+    post_rpc('tools/list', {}, api_key_headers)
+    assert_includes json_body['result']['tools'].pluck('name'), 'create_time_entry'
+  end
+
   # --- clearing and defaulting fields ---------------------------------------
 
   # Redmine 6.1 ignores a nil assignee instead of clearing it.
@@ -668,6 +711,12 @@ class IssueWriteToolsTest < Redmine::ControllerTest
   def custom_values(issue_id, *field_ids)
     issue = Issue.find(issue_id)
     field_ids.map { |id| issue.custom_field_value(id).to_s }
+  end
+
+  def untick(*scopes)
+    selection = RedmineMcp::Settings::DEFAULTS['sign_in_write_scopes'] - scopes
+    Setting.plugin_redmine_mcp = Setting.plugin_redmine_mcp.to_h.merge('sign_in_write_scopes' => selection)
+    Setting.clear_cache
   end
 
   def restrict_manager_to_trackers(permission, tracker_ids)

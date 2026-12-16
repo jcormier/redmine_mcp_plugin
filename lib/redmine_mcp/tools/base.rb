@@ -81,8 +81,15 @@ module RedmineMcp
         # 2026-07-28 spec says so explicitly -- and hiding a tool the caller
         # could never successfully call is friendlier than letting a model
         # discover it and fail.
+        #
+        # Step-up only helps when signing in again would request the missing
+        # scope. A tool whose permission the token lacks and sign-in would not
+        # request can never run on this connection, and offering it would send
+        # the user to reconnect for nothing, or into an invalid_scope refusal
+        # from an OAuth application that does not allow the scope.
         def available_to?(user, oauth_scopes:)
           return false if write? && Settings.read_only?
+          return false unless OauthScopes.obtainable?(oauth_scopes, [mcp_permission].compact)
 
           role_allows?(user, oauth_scopes: oauth_scopes)
         end

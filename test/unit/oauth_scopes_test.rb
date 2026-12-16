@@ -13,7 +13,9 @@ class OauthScopesTest < ActiveSupport::TestCase
     assert_equal RedmineMcp::OAUTH_BOOTSTRAP_SCOPES, RedmineMcp::OauthScopes.initial
   end
 
-  def test_write_mode_adds_every_write_tool_primary_scope
+  # The default selection is what sign-in asked for before the setting
+  # existed, so an upgrade changes nothing for existing OAuth applications.
+  def test_write_mode_adds_the_default_selection
     configure('read_only' => '0')
 
     assert_equal(
@@ -46,6 +48,46 @@ class OauthScopesTest < ActiveSupport::TestCase
     RedmineMcp::OauthScopes.initial.each do |scope|
       assert RedmineMcp::ScopeChallenge::SCOPE_TIERS.key?(scope.to_sym), "#{scope} has no declared tier"
     end
+  end
+
+  def test_settings_saved_before_the_selection_existed_get_the_default
+    Setting.plugin_redmine_mcp = { 'enabled' => '1', 'read_only' => '0' }
+    Setting.clear_cache
+
+    assert_includes RedmineMcp::OauthScopes.initial, 'add_issues'
+    assert_equal RedmineMcp::Settings::DEFAULTS['sign_in_write_scopes'], RedmineMcp::Settings.sign_in_write_scopes
+  end
+
+  def test_write_mode_requests_only_the_selected_scopes
+    configure('read_only' => '0', 'sign_in_write_scopes' => ['', 'add_issues', 'set_issues_private', 'admin', 'bogus'])
+
+    assert_equal RedmineMcp::OAUTH_BOOTSTRAP_SCOPES + %w[add_issues set_issues_private],
+                 RedmineMcp::OauthScopes.initial
+  end
+
+  def test_an_empty_selection_requests_no_write_scope
+    configure('read_only' => '0', 'sign_in_write_scopes' => [''])
+
+    assert_equal RedmineMcp::OAUTH_BOOTSTRAP_SCOPES, RedmineMcp::OauthScopes.initial
+  end
+
+  def test_offered_scopes_cover_the_write_tools_and_leave_out_admin
+    offered = RedmineMcp::OauthScopes.offered_write_scopes
+
+    assert_empty RedmineMcp::Settings::DEFAULTS['sign_in_write_scopes'] - offered
+    assert_includes offered, 'set_issues_private'
+    assert_includes offered, 'set_own_issues_private'
+    assert_empty offered & %w[admin edit_time_entries]
+  end
+
+  def test_obtainable_follows_the_token_and_the_selection
+    configure('read_only' => '0', 'sign_in_write_scopes' => %w[add_issues])
+
+    assert RedmineMcp::OauthScopes.obtainable?(nil, %i[log_time])
+    assert RedmineMcp::OauthScopes.obtainable?(%w[view_issues], %i[add_issues])
+    assert RedmineMcp::OauthScopes.obtainable?(%w[view_issues log_time], %i[log_time])
+    assert RedmineMcp::OauthScopes.obtainable?(%w[admin], %i[log_time])
+    assert_not RedmineMcp::OauthScopes.obtainable?(%w[view_issues], %i[log_time])
   end
 
   private

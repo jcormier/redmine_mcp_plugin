@@ -167,9 +167,18 @@ class McpController < ApplicationController
     # write flag: list_issue_custom_fields reads, but only for callers who may
     # add issues, so its step-up is legitimately write-tier.
     write_tier = tool.write? || RedmineMcp::ScopeChallenge.write_tier?(permissions)
-    challenge_permissions = if tool.permission_scopes_can_authorize?(
-                              User.current, permissions: permissions
-                            )
+    role_grantable = tool.permission_scopes_can_authorize?(User.current, permissions: permissions)
+    if role_grantable && !RedmineMcp::OauthScopes.obtainable?(@mcp_auth[:scopes], [tool.mcp_permission].compact)
+      # Signing in again would not request the tool's own scope, so a challenge
+      # could only send the client to a reconnect that cannot help, or that the
+      # OAuth application refuses with invalid_scope, leaving the user signed
+      # out. Same plain 403 as a role denial. Argument-dependent scopes such as
+      # the private-issue ones are still challenged: they are step-up by design.
+      head :forbidden
+      return false
+    end
+
+    challenge_permissions = if role_grantable
                               permissions
                             elsif write_tier
                               %i[admin]

@@ -68,14 +68,19 @@ class RedmineMcpRegistryTest < ActiveSupport::TestCase
     end
   end
 
-  # Sign-in scopes are derived from the registered write tools, so a
-  # registration can add one. Every OAuth application then has to allow it.
-  def test_registered_write_tool_adds_its_permission_to_the_sign_in_scopes
-    assert_not_includes RedmineMcp::OauthScopes.write_scopes, 'edit_time_entries'
+  # A registration must never change what clients ask for at sign-in: an OAuth
+  # application that does not allow the new scope would refuse every sign-in.
+  def test_registered_write_tool_is_offered_as_a_sign_in_scope_only
+    Setting.plugin_redmine_mcp = RedmineMcp::Settings::DEFAULTS.merge(
+      'enabled' => '1', 'read_only' => '0', 'sign_in_write_scopes' => %w[add_issues]
+    )
 
-    RedmineMcp::Registry.register(tool_class('external_write', permission: :edit_time_entries, write: true))
+    RedmineMcp::Registry.register(tool_class('external_write', permission: :set_issues_private, write: true))
 
-    assert_includes RedmineMcp::OauthScopes.write_scopes, 'edit_time_entries'
+    assert_includes RedmineMcp::OauthScopes.offered_write_scopes, 'set_issues_private'
+    assert_equal RedmineMcp::OAUTH_BOOTSTRAP_SCOPES + %w[add_issues], RedmineMcp::OauthScopes.initial
+  ensure
+    Setting.clear_cache
   end
 
   def test_registered_tool_is_listed_and_callable_like_a_built_in_one

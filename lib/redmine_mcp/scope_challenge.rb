@@ -90,6 +90,12 @@ module RedmineMcp
 
         raise ArgumentError, "scope set crosses the #{expected_tier} boundary"
       end
+      # A correlated write scope rides along only when sign-in requests it
+      # too. A client that unions the challenge into its next authorization
+      # would otherwise ask the OAuth application for a scope it may not allow,
+      # and Doorkeeper refuses the whole request with invalid_scope.
+      selected = Settings.sign_in_write_scopes
+      correlated = correlated.select { |scope| SCOPE_TIERS.fetch(scope) == :read || selected.include?(scope.to_s) }
       [permission, *correlated]
     end
     private_class_method :challenge_scopes
