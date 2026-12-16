@@ -36,6 +36,10 @@ module RedmineMcp
           created_on: iso(project.created_on),
           updated_on: iso(project.updated_on),
           enabled_modules: project.enabled_module_names.sort,
+          # The markup this project's text is written in. The two differ only
+          # where a per-project formatting plugin is set up that way.
+          text_formatting: { issues: TextFormatting.for(project, TextFormatting::ISSUES),
+                             wiki: TextFormatting.for(project, TextFormatting::WIKI) },
           trackers: project.trackers.map { |t| { id: t.id, name: t.name } },
           custom_fields: ProjectCustomFields.values(project, user)
         }

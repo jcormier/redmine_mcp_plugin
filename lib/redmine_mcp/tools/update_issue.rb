@@ -15,7 +15,8 @@ module RedmineMcp
         'properties' => {
           'id' => { 'type' => 'integer', 'description' => 'Issue id.' },
           'subject' => { 'type' => 'string', 'description' => 'New issue subject.' },
-          'description' => { 'type' => 'string', 'description' => 'New issue description.' },
+          'description' => { 'type' => 'string', 'description' => 'New issue description, in the issue\'s text_formatting ' \
+                                                                       '(see get_issue).' },
           'tracker' => { 'type' => 'string', 'description' => 'Tracker name.' },
           'priority' => { 'type' => 'string', 'description' => 'Priority name.' },
           'status' => { 'type' => 'string', 'description' => 'Target status name.' },
@@ -29,7 +30,8 @@ module RedmineMcp
                                                   'Requires the manage_subtasks permission.' },
           **SHARED_PROPERTIES,
           'notes' => { 'type' => 'string',
-                       'description' => 'Optional comment to add with the update. ' \
+                       'description' => 'Optional comment to add with the update, in the issue\'s ' \
+                                        'text_formatting (see get_issue). ' \
                                         'Requires the add_issue_notes permission.' },
           'private' => { 'type' => 'boolean', 'description' => 'Mark the note private when notes are provided.' },
           'uploads' => Uploads::SCHEMA

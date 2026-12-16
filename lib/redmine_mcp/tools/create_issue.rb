@@ -16,7 +16,9 @@ module RedmineMcp
           'project' => { 'type' => %w[string integer],
                          'description' => 'Project identifier or numeric id.' },
           'subject' => { 'type' => 'string', 'description' => 'Issue subject.' },
-          'description' => { 'type' => 'string' },
+          'description' => { 'type' => 'string',
+                             'description' => 'Issue description. Written in the project\'s text formatting ' \
+                                              '(text_formatting from get_project).' },
           'tracker' => { 'type' => 'string', 'description' => 'Tracker name. Defaults to the project default.' },
           'priority' => { 'type' => 'string', 'description' => 'Priority name. Defaults to the Redmine default.' },
           'status' => { 'type' => 'string',

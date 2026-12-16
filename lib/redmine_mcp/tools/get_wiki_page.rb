@@ -34,6 +34,7 @@ module RedmineMcp
           project_identifier: page.project.identifier,
           version: page.content&.version,
           text: page.content&.text,
+          text_formatting: TextFormatting.for(page.project, TextFormatting::WIKI),
           updated_on: iso(page.updated_on),
           **attachments_of(page)
         }

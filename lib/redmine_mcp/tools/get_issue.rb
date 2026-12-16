@@ -89,6 +89,8 @@ module RedmineMcp
           closed_on: iso(issue.closed_on),
           # Unconditional, so a caller knows whether to page the metadata include.
           attachments_count: issue.attachments.size,
+          # The markup the description and notes are written in.
+          text_formatting: TextFormatting.for(issue.project, TextFormatting::ISSUES),
           custom_fields: visible_custom_fields(issue)
         }
         # Only with the RedmineUP Checklists plugin, and only for a caller whose

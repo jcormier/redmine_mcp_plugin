@@ -368,6 +368,25 @@ without the marker gets that section appended at the end, so an edit cannot
 drop the request. Prompt names, titles, descriptions, and arguments are not
 editable.
 
+## Text formatting (Textile or Markdown)
+
+Redmine renders issue descriptions, notes and wiki pages in the text formatting
+chosen under Administration > Settings > General, and a model that writes
+Markdown into a Textile site leaves unrendered markup behind. The server tells
+the model which one applies:
+
+- The server instructions name the site's formatting. That sentence is added
+  after the editable instructions, so replacing those does not drop it.
+- `get_project` returns `text_formatting` with one value for `issues` and one for
+  `wiki`. `get_issue` and `get_wiki_page` return the value for that record.
+
+The values are Redmine's own names: `textile`, `common_mark`, `markdown`. With
+the [redmine_per_project_formatting](https://github.com/a-ono/redmine_per_project_formatting)
+plugin installed, a project's own choice is reported, including a choice that
+covers only some modules (for example Markdown in the wiki and the site's
+Textile in issues). The server does not convert text; it stores what it is
+given.
+
 ## Resources (attachments)
 
 The server declares the `resources` capability for one thing: the bytes of an

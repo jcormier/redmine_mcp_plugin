@@ -23,7 +23,8 @@ module RedmineMcp
                          'description' => 'Project identifier or numeric id.' },
           'title' => { 'type' => 'string', 'description' => 'Wiki page title.' },
           'text' => { 'type' => 'string',
-                      'description' => 'Full page text, replacing any existing text. Required for a new page; ' \
+                      'description' => 'Full page text, replacing any existing text, in the wiki\'s ' \
+                                       'text_formatting (see get_project or get_wiki_page). Required for a new page; ' \
                                        'omit it to only attach files to an existing page.' },
           'comments' => { 'type' => 'string', 'description' => 'Optional edit comment.' },
           'uploads' => Uploads::SCHEMA

@@ -82,9 +82,9 @@ module RedmineMcp
 
     def instructions_for(server_context)
       base_url = server_context&.dig(:base_url).presence
-      return Settings.server_instructions if base_url.nil?
-
-      "#{Settings.server_instructions}\n\n#{format(BASE_URL_INSTRUCTIONS, base_url)}"
+      [Settings.server_instructions,
+       (TextFormatting.instructions if server_context),
+       (format(BASE_URL_INSTRUCTIONS, base_url) if base_url)].compact.join("\n\n")
     end
 
     # Routes `resources/read` to the attachment reader. The read runs after the

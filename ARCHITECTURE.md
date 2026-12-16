@@ -248,6 +248,18 @@ offers a `view_issues` step-up before dispatch, mirroring the tool gate; the
 challenged scope is request-level, so it discloses nothing about a specific
 attachment.
 
+A second template, `redmine://attachments/{attachment_id}`, reads a file on any
+container (wiki page, document, project or version file, news item, forum
+message, issue) by attachment id alone; `get_wiki_page` lists a page's files with
+that URI. It skips the issue checks and relies on `Attachment#visible?`, which
+applies the container's own visibility and view permission, and it refuses an
+upload that has no container yet. Here the step-up scope is the container's view
+permission, which does say what the file is attached to, so
+`Resources.challenge_permission` issues it only when the caller's roles alone
+(OAuth narrowing set aside) already show them that attachment. `view_documents`,
+`view_files`, `view_messages` and `view_news` exist as scopes for this resource
+only and are offered, unticked, among the additional sign-in scopes.
+
 ### Attachment uploads
 
 Uploads follow Redmine's own two-step REST model. First, the bytes become an

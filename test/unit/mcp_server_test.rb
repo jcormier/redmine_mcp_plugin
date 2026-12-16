@@ -37,6 +37,8 @@ class RedmineMcpMcpServerTest < ActiveSupport::TestCase
 
     assert instructions.start_with?('Custom instructions.')
     assert_includes instructions, 'This Redmine is at https://redmine.test/sub.'
+    assert_includes instructions, "(#{Setting.text_formatting})"
+    assert_includes instructions, 'text_formatting'
   ensure
     Setting.clear_cache
   end

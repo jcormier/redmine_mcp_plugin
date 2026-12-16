@@ -12,7 +12,8 @@ module RedmineMcp
         'type' => 'object',
         'properties' => {
           'id' => { 'type' => 'integer', 'description' => 'Issue id.' },
-          'notes' => { 'type' => 'string', 'description' => 'The note text. Optional when uploads are given.' },
+          'notes' => { 'type' => 'string', 'description' => 'The note text, in the issue\'s text_formatting (see get_issue). ' \
+                                                             'Optional when uploads are given.' },
           'private' => { 'type' => 'boolean',
                          'description' => 'Mark the note private. Requires the set_notes_private permission.' },
           'uploads' => Uploads::SCHEMA

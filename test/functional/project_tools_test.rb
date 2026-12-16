@@ -124,6 +124,14 @@ class ProjectToolsTest < Redmine::ControllerTest
                     { 'id' => FIELD, 'name' => 'Development status', 'value' => 'Stable' }
   end
 
+  def test_get_project_reports_the_text_formatting
+    with_settings text_formatting: 'common_mark' do
+      call('get_project', 'project' => 'ecookbook')
+
+      assert_equal({ 'issues' => 'common_mark', 'wiki' => 'common_mark' }, structured['text_formatting'])
+    end
+  end
+
   def test_hidden_custom_field_values_are_not_returned
     set_field(1, 'Stable')
     CustomField.find(FIELD).update!(visible: false, role_ids: [])
