@@ -37,6 +37,7 @@ module RedmineMcp
       def summarise(project)
         {
           id: project.id,
+          url: project_url(project),
           identifier: project.identifier,
           name: project.name,
           description: project.description,

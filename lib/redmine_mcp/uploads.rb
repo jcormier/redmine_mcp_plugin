@@ -21,7 +21,7 @@ module RedmineMcp
     NOT_PERMITTED = 'You do not have permission to upload files'
 
     NEXT_STEP = 'Attach it by passing the token in the uploads argument of create_issue, ' \
-                'update_issue, or add_issue_note. Unattached uploads are deleted after a day.'
+                'update_issue, or add_issue_note. Redmine may delete uploads left unattached for more than a day.'
 
     SCHEMA = {
       'type' => 'array',

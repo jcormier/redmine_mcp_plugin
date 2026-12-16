@@ -109,6 +109,37 @@ module RedmineMcp
           end
         end
 
+        # One of +candidates+, any of which is enough: preferably one the token
+        # holds, else one the user's roles in this project grant. Empty when they
+        # grant none, because no scope would help then, wherever else the user may
+        # hold the permission. An administrator is the exception: the admin scope
+        # helps, and the controller asks for it when no role grants the permission.
+        # Pass +tracker+ for a permission that roles can limit to some trackers.
+        def challengeable(user, project, candidates, tracker: nil)
+          permission = candidates.find { |candidate| user.allowed_to?(candidate, project) }
+          permission ||= candidates.find do |candidate|
+            user.roles_for_project(project).any? do |role|
+              tracker ? role.permissions_tracker?(candidate, tracker) : role.allowed_to?(candidate)
+            end
+          end
+          # Not admin?, which is false without the admin scope.
+          permission ||= candidates.first if user[:admin]
+          [permission].compact
+        end
+
+        def find_project(user, identifier)
+          Project.visible(user).find_by(identifier: identifier.to_s) ||
+            Project.visible(user).find_by(id: numeric_id(identifier))
+        end
+
+        # The id +value+ spells out, or nil. String#to_i would read "1-webshop"
+        # as 1 and act on an unrelated record.
+        def numeric_id(value)
+          return value.to_i if value.is_a?(Numeric)
+
+          value.to_i if value.to_s.match?(/\A\s*\d+\s*\z/)
+        end
+
         # The SDK's entry point is a class method receiving validated arguments
         # as keywords plus the per-request `server_context`. Identity and OAuth
         # scopes travel in that context; this instantiates a per-request runner
@@ -196,6 +227,20 @@ module RedmineMcp
         @base_url.presence || "#{Setting.protocol}://#{Setting.host_name}"
       end
 
+      # Browser links returned with each record. Without one, a model asked for a
+      # link tends to invent a plausible host name.
+      def issue_url(issue)     = web_url('issues', issue.id)
+      def project_url(project) = web_url('projects', project.identifier)
+      def version_url(version) = web_url('versions', version.id)
+
+      def wiki_page_url(project, page)
+        web_url('projects', project.identifier, 'wiki', page.title)
+      end
+
+      def web_url(*segments)
+        [public_base_url, *segments.map { |segment| ERB::Util.url_encode(segment.to_s) }].join('/')
+      end
+
       # Runs one tool call and returns an `MCP::Tool::Response`. The SDK has
       # already validated arguments against the schema by this point, so this
       # repeats the execution policy as a backstop and runs the body.
@@ -252,6 +297,13 @@ module RedmineMcp
         raise ToolError, 'You do not have permission to do that' unless user.allowed_to?(permission, project)
       end
 
+      # authorize! applies the token's scopes, Issue#notes_addable? the role's
+      # per-tracker rule; a journal created through init_journal checks neither.
+      def authorize_note!(issue)
+        authorize!(:add_issue_notes, issue.project)
+        raise ToolError, 'You do not have permission to do that' unless issue.notes_addable?(user)
+      end
+
       # Queues uploads on an existing issue. Core also requires
       # Issue#attachments_addable? there, which applies per-tracker permissions
       # that the tool's own permission gate does not.
@@ -295,14 +347,24 @@ module RedmineMcp
       def fetch_project(identifier)
         raise ToolError, 'project is required' if identifier.blank?
 
-        project = Project.visible(user).find_by(identifier: identifier.to_s) ||
-                  Project.visible(user).find_by(id: identifier.to_s.to_i)
+        project = self.class.find_project(user, identifier)
         # Deliberately the same message whether the project does not exist or is
         # merely invisible: distinguishing them confirms the existence of
         # projects the caller cannot see.
         raise ToolError, "No visible project matching #{identifier.inspect}" if project.nil?
 
         project
+      end
+
+      # For tools that write to an issue without requiring view_issues up front:
+      # it is a read scope, so it cannot join their write-tier challenge.
+      # Issue.visible applies roles only; Issue#visible? also applies the token's
+      # scopes, so a token cannot change, or read back, an issue it may not read.
+      def fetch_issue(id)
+        issue = Issue.visible(user).find_by(id: self.class.numeric_id(id))
+        raise ToolError, "No visible issue with id #{id.inspect}" unless issue&.visible?(user)
+
+        issue
       end
 
       # Checks module availability before permission so a disabled wiki reports

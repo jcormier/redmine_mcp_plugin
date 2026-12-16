@@ -677,6 +677,33 @@ class McpControllerTest < Redmine::ControllerTest
     assert_equal ['2026-07-28'], json_body['result']['supportedVersions']
   end
 
+  def test_instructions_and_record_links_use_the_address_the_client_reached
+    @request.host = 'tasks.example.com'
+    post_mcp rpc('initialize', initialize_params('2025-06-18')), api_key_headers(User.find(2))
+    assert_includes json_body['result']['instructions'], 'This Redmine is at http://tasks.example.com.'
+
+    post_mcp rpc('server/discover'), api_key_headers(User.find(2))
+    assert_includes json_body['result']['instructions'], 'This Redmine is at http://tasks.example.com.'
+
+    post_mcp rpc('tools/call', { name: 'get_issue', arguments: { id: 1 } }), api_key_headers(User.find(2))
+    assert_equal 'http://tasks.example.com/issues/1', json_body['result']['structuredContent']['url']
+  end
+
+  def test_links_keep_a_sub_path_known_only_from_the_request
+    @request.set_header('SCRIPT_NAME', '/redmine')
+    post_mcp rpc('tools/call', { name: 'get_issue', arguments: { id: 1 } }), api_key_headers(User.find(2))
+
+    assert_equal 'http://test.host/redmine/issues/1', json_body['result']['structuredContent']['url']
+  end
+
+  def test_links_keep_a_configured_sub_path_the_proxy_stripped
+    Redmine::Utils.stubs(:relative_url_root).returns('/redmine')
+    @request.set_header('SCRIPT_NAME', '')
+    post_mcp rpc('tools/call', { name: 'get_issue', arguments: { id: 1 } }), api_key_headers(User.find(2))
+
+    assert_equal 'http://test.host/redmine/issues/1', json_body['result']['structuredContent']['url']
+  end
+
   def test_initialize_echoes_supported_handshake_version
     post_mcp rpc('initialize', initialize_params('2025-06-18')), api_key_headers(User.find(2))
     assert_equal '2025-06-18', json_body['result']['protocolVersion']
@@ -1166,7 +1193,7 @@ class McpControllerTest < Redmine::ControllerTest
     enable_mcp('read_only' => '0')
     parent = Issue.find(1)
     category = parent.project.issue_categories.first
-    version = parent.assignable_versions.first
+    version = Version.create!(project: parent.project, name: 'Unique version name')
     post_mcp rpc('tools/call', { 'name' => 'create_issue',
                                  'arguments' => {
                                    'project' => parent.project.identifier,
@@ -1315,7 +1342,7 @@ class McpControllerTest < Redmine::ControllerTest
                                          'due_date' => 'next friday')
 
       assert result['isError']
-      assert_match(/due_date must be an ISO-8601 date/, error_text(result))
+      assert_match(/due_date must be a date as YYYY-MM-DD/, error_text(result))
     end
   end
 
@@ -1385,14 +1412,6 @@ class McpControllerTest < Redmine::ControllerTest
     post_mcp rpc('tools/call', { 'name' => 'update_issue', 'arguments' => { 'id' => issue.id, 'is_private' => false } }),
              api_key_headers(User.find(2))
     assert issue.reload.is_private?, 'the flag must not change without the permission'
-  end
-
-  def test_private_flag_asks_for_the_scope_the_role_can_use
-    manager = User.find(2)
-    assert_equal :set_issues_private, RedmineMcp::IssueAttributes.private_flag_permission(manager)
-
-    Role.find(1).remove_permission!(:set_issues_private)
-    assert_equal :set_own_issues_private, RedmineMcp::IssueAttributes.private_flag_permission(User.find(2))
   end
 
   # --- remove_issue_relation -------------------------------------------------
@@ -1768,7 +1787,7 @@ class McpControllerTest < Redmine::ControllerTest
                                  'arguments' => { 'id' => 1, 'notes' => 'Private update', 'private' => true } }),
              oauth_headers(User.find(2), scopes: 'edit_issues')
     assert_response :forbidden
-    assert_includes response.headers['WWW-Authenticate'], 'scope="edit_issues set_notes_private"'
+    assert_includes response.headers['WWW-Authenticate'], 'scope="edit_issues add_issue_notes set_notes_private"'
     assert_not Journal.exists?(notes: 'Private update')
   end
 

@@ -26,6 +26,18 @@ class McpMetadataControllerTest < Redmine::ControllerTest
     assert_equal 'http://test.host/oauth/registration', JSON.parse(response.body)['registration_endpoint']
   end
 
+  def test_metadata_keeps_a_sub_path_known_only_from_the_request
+    @request.set_header('SCRIPT_NAME', '/redmine')
+
+    get :protected_resource
+    metadata = JSON.parse(response.body)
+    assert_equal 'http://test.host/redmine/mcp', metadata['resource']
+    assert_equal ['http://test.host/redmine'], metadata['authorization_servers']
+
+    get :authorization_server
+    assert_equal 'http://test.host/redmine/oauth/token', JSON.parse(response.body)['token_endpoint']
+  end
+
   def test_authorization_server_advertises_the_registration_auth_methods
     get :authorization_server
 
@@ -63,6 +75,9 @@ class McpMetadataControllerTest < Redmine::ControllerTest
   end
 
   def test_authorization_server_scope_failure_falls_back_to_bootstrap_scopes
+    # Rails 8 loads routes on the first request, and the plugin's routes read the
+    # Doorkeeper configuration, so load them before it starts to fail.
+    get :authorization_server
     Doorkeeper.stubs(:config).raises(StandardError, 'configuration unavailable')
 
     get :authorization_server

@@ -53,6 +53,18 @@ class RedmineMcpSettingsTest < ActiveSupport::TestCase
     with_settings_hash({})                   { assert_not S.enabled? }
   end
 
+  # Writes need an explicit decision, so a missing or unreadable value keeps
+  # read-only mode on.
+  def test_read_only_is_lifted_only_by_an_explicit_off
+    [{}, { 'enabled' => '1' }, { 'read_only' => '' }, { 'read_only' => nil }, { 'read_only' => 'unknown' },
+     { 'read_only' => '1' }, { 'read_only' => 'true' }, { 'read_only' => true }].each do |settings|
+      with_settings_hash(settings) { assert S.read_only?, settings.inspect }
+    end
+    ['0', 'false', 'no', 'off', false].each do |value|
+      with_settings_hash('read_only' => value) { assert_not S.read_only?, value.inspect }
+    end
+  end
+
   def test_dcr_enabled_defaults_off_and_reads_both_key_styles
     with_settings_hash({})                      { assert_not S.dcr_enabled? }
     with_settings_hash(S::DEFAULTS)             { assert_not S.dcr_enabled? }

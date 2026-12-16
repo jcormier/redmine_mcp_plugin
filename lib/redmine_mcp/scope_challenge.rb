@@ -28,13 +28,13 @@ module RedmineMcp
       manage_subtasks: :write,
       manage_issue_relations: :write,
       add_issue_watchers: :write,
-      set_issues_private: :write,
-      set_own_issues_private: :write,
       log_time: :write,
       edit_own_time_entries: :write,
       edit_time_entries: :write,
       add_issue_notes: :write,
       set_notes_private: :write,
+      set_issues_private: :write,
+      set_own_issues_private: :write,
       manage_versions: :write,
       edit_wiki_pages: :write
     }.freeze

@@ -70,7 +70,6 @@ module RedmineMcp
       end
 
       def enabled?      = bool('enabled')
-      def read_only?    = bool('read_only')
       def oauth2_auth?  = bool('auth_oauth2')
       def api_key_auth? = bool('auth_api_key')
       def basic_auth?   = bool('auth_basic')
@@ -78,6 +77,13 @@ module RedmineMcp
       def dcr_enabled?  = bool('dcr_enabled')
       def url_upload_enabled?       = bool('url_upload_enabled')
       def url_upload_allow_private? = bool('url_upload_allow_private')
+
+      # Unlike the other switches, the safe value here is on: stored settings
+      # replace the defaults as a whole, so a missing or unreadable value must
+      # not open the write tools.
+      def read_only?
+        %w[0 false no off].exclude?(all['read_only'].to_s.strip.downcase)
+      end
 
       def url_upload_allowed_hosts
         all['url_upload_allowed_hosts'].to_s.split(/[,\s]+/).map(&:strip).reject(&:blank?).map(&:downcase)

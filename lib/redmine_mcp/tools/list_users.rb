@@ -35,7 +35,7 @@ module RedmineMcp
 
         limit  = limit_for(arguments)
         offset = offset_for(arguments)
-        rows   = scope.order(:lastname, :firstname).offset(offset).limit(limit).map do |principal|
+        rows   = scope.order(:lastname, :firstname, :id).offset(offset).limit(limit).map do |principal|
           row = { id: principal.id }
           row[:login] = principal.login if UserDetails.login_visible?(principal, user)
           row.merge(name: principal.name)

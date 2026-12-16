@@ -14,6 +14,12 @@ module RedmineMcp
       'presented token where one is used. Results are already filtered; an empty ' \
       'result means nothing visible matched, not that nothing exists.'
 
+    # Appended to the instructions rather than made part of INSTRUCTIONS, so it
+    # survives an administrator's replacement text.
+    BASE_URL_INSTRUCTIONS =
+      'This Redmine is at %s. When you give the user a link, use the url a tool ' \
+      'returned or build it on that address; never guess another host name.'
+
     # Reports an unexpected exception to the Redmine log in the SDK's two-argument
     # reporter shape. The SDK already strips the exception message from the
     # client's response -- a tool fault surfaces only as a generic "Internal
@@ -63,7 +69,7 @@ module RedmineMcp
         name: 'redmine-mcp-plugin',
         title: 'Redmine',
         version: RedmineMcp::VERSION,
-        instructions: Settings.server_instructions,
+        instructions: instructions_for(server_context),
         tools: tools,
         prompts: prompts,
         resource_templates: resource_templates,
@@ -72,6 +78,13 @@ module RedmineMcp
       )
       install_resource_handler(server)
       server
+    end
+
+    def instructions_for(server_context)
+      base_url = server_context&.dig(:base_url).presence
+      return Settings.server_instructions if base_url.nil?
+
+      "#{Settings.server_instructions}\n\n#{format(BASE_URL_INSTRUCTIONS, base_url)}"
     end
 
     # Routes `resources/read` to the attachment reader. The read runs after the

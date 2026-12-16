@@ -36,7 +36,7 @@ en:
       tab_prompts: Prompts
       prompts_intro: "Text this server gives AI clients. Each field starts with the built-in default. A field left at its default keeps following it when the plugin is updated; clear a field to go back to the default."
       server_instructions: Server instructions
-      server_instructions_hint: "Sent to every client when it connects. Most clients add it to the model's context for the whole conversation."
+      server_instructions_hint: "Sent to every client when it connects. Most clients add it to the model's context for the whole conversation. This Redmine's address is always added after it."
       prompt_request_hint: "Write %{placeholder} where the user's request should go. Without it, the request is added at the end."
       restore_default: Restore default
       tab_tools: Tools

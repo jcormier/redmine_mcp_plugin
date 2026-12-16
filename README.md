@@ -161,7 +161,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Capability | Tools | Required Redmine permission |
 |---|---|---|
 | Identity | `whoami` | None |
-| Projects | `list_projects`, `get_project` | `view_project` |
+| Projects | `list_projects`, `get_project` | `view_project`; the versions and issue categories in `get_project` also require `view_issues` |
 | Issues | `search_issues`, `get_issue` (journals can be paged with `journals_limit`, `journals_offset`, `journals_order`, and trimmed to notes with `journals_notes_only`) | `view_issues` |
 | Status catalog | `list_statuses` | None |
 | Versions | `list_versions` | `view_issues`; time totals also require `view_time_entries` |
@@ -169,24 +169,33 @@ token scopes; tools denied by the user's role remain hidden.
 | Wiki pages | `list_wiki_pages`, `get_wiki_page` | `view_wiki_pages` |
 | Metadata | `list_enumerations` | None |
 | Users | `list_users` | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them |
-| Issue custom fields | `list_issue_custom_fields` | `add_issues` |
+| Issue custom fields | `list_issue_custom_fields` (pass `project` for a new issue, or `issue_id` for an existing one) | `add_issues`; `edit_issues` for an existing issue |
 | Create an issue | `create_issue` (optional `custom_fields`, by id or name; see `list_issue_custom_fields`) | `add_issues`; `watchers` also require `add_issue_watchers`; read-only mode must be disabled |
-| Update an issue | `update_issue` (optional `custom_fields`, as for `create_issue`) | `edit_issues`; private notes also require `set_notes_private`; read-only mode must be disabled |
+| Update an issue | `update_issue` (optional `custom_fields`, as on `create_issue`) | `edit_issues`; notes also require `add_issue_notes`, private notes `set_notes_private`; read-only mode must be disabled |
 | Issue relations | `add_issue_relation`, `remove_issue_relation` | `manage_issue_relations`; read-only mode must be disabled; removal is marked destructive |
 | Add a watcher | `add_issue_watcher` | `add_issue_watchers`; the watcher must be able to see the issue; read-only mode must be disabled |
 | Add an issue note | `add_issue_note` | `add_issue_notes`; private notes also require `set_notes_private`; read-only mode must be disabled |
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
 | Edit or delete own time | `update_time_entry`, `delete_time_entry` | `edit_own_time_entries` or `edit_time_entries`; read-only mode must be disabled; deletion is marked destructive |
-| Create a version | `create_version` | `manage_versions`; read-only mode must be disabled; sharing is limited as in Redmine (system: admins, hierarchy/tree: `manage_versions` on the root project) |
+| Create a version | `create_version` | `manage_versions`; `hierarchy` and `tree` sharing require it on the root project, `system` sharing requires an administrator; read-only mode must be disabled |
 | Create a wiki page | `create_wiki_page` | `edit_wiki_pages`; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |
 
 Issue creation and updates accept status, category, target version, parent issue,
-start and due dates, estimated hours, the private flag, and custom fields.
-Setting a parent also requires `manage_subtasks`; the private flag requires
-`set_issues_private`, or `set_own_issues_private` on the caller's own issue. Redmine's workflow and safe
-attributes still decide which changes are allowed.
+start and due date, estimated hours, privacy, and custom fields. On update, `none`
+clears the assignee, category, version, parent, dates, and estimate. Setting a parent
+also requires `manage_subtasks`, and changing an issue's privacy requires `set_issues_private`
+(or `set_own_issues_private` on your own issues). Changing the tracker also requires
+`add_issues`, as in Redmine itself. OAuth clients are not asked for the two privacy
+scopes at sign-in; they are challenged for one when they first need it.
+Sharing can offer versions of the same name from several projects. Such a name is
+refused as `fixed_version`; pass the `fixed_version_id` from `list_versions` instead.
+Redmine's workflow and safe attributes still decide which changes are allowed. A field
+the caller may not set is refused with an error, and nothing from that call is saved.
+
+A token that may write but lacks `view_issues` cannot change, relate, comment on, or log
+time on an issue, because it may not read it.
 
 `search_issues` accepts native Redmine filters through `filters`, including named
 assignees/authors, status, dates, custom fields, and native numeric IDs. Conditions
@@ -201,6 +210,11 @@ filter is unavailable to an OAuth token without `view_private_notes` when the
 caller's roles would grant it, because that version's search cannot apply the
 token's narrowing; Redmine 7 narrows the search itself and keeps the filter. Spent-time filters and issue/version totals count only visible
 records.
+
+Issue, project, version, and wiki page results carry a `url` that opens the record
+in a browser. It is built on the address the client uses to reach `/mcp`, so connect
+clients through the address your users open. The server instructions name the same
+address.
 
 Tool arguments are validated against their declared schemas. The paginated
 tools (`list_projects`, `search_issues`, `list_wiki_pages`, `list_users`, and `list_time_entries`)
@@ -280,7 +294,8 @@ name independently enforces the caller's permissions and record visibility.
 model-facing text:
 
 * **Prompts**: the text of both prompts, and the server instructions every
-  client receives when it connects.
+  client receives when it connects. The server always adds a sentence naming this
+  Redmine's address after them.
 * **Tools**: each tool's description and each parameter's description, as
   sent in `tools/list`. Parameter names, types, and required parameters are not
   editable, because every call is validated against them. Clients usually fetch

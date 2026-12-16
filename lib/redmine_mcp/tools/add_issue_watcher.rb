@@ -22,8 +22,7 @@ module RedmineMcp
       private
 
       def perform(arguments)
-        issue = Issue.visible(user).find_by(id: arguments['id'].to_i)
-        raise ToolError, "No visible issue with id #{arguments['id'].inspect}" if issue.nil?
+        issue = fetch_issue(arguments['id'])
 
         authorize!(:add_issue_watchers, issue.project)
 
@@ -34,7 +33,7 @@ module RedmineMcp
           raise ToolError, "Could not add watcher: #{watcher.errors.full_messages.join('; ')}" unless watcher.save
         end
 
-        { issue_id: issue.id, watcher: identity(principal), already_watching: already }
+        { issue_id: issue.id, url: issue_url(issue), watcher: identity(principal), already_watching: already }
       end
     end
   end

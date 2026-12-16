@@ -66,6 +66,7 @@ module RedmineMcp
 
         payload = {
           id: issue.id,
+          url: issue_url(issue),
           subject: issue.subject,
           description: issue.description,
           project: issue.project&.name,

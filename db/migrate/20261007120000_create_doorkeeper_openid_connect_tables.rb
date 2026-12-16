@@ -23,17 +23,8 @@ class CreateDoorkeeperOpenidConnectTables < ActiveRecord::Migration[7.2]
     end
   end
 
-  def down
-    if column_exists?(:oauth_applications, :post_logout_redirect_uris)
-      remove_column :oauth_applications, :post_logout_redirect_uris
-    end
-
-    if foreign_key_exists?(:oauth_openid_requests, :oauth_access_grants)
-      remove_foreign_key :oauth_openid_requests, :oauth_access_grants
-    end
-
-    if table_exists?(:oauth_openid_requests)
-      drop_table :oauth_openid_requests
-    end
-  end
+  # Keeps the structures: up skips those that already exist, so they may belong
+  # to another plugin, or to this one under its earlier identifier, and nothing
+  # records which. Left behind unused, they are harmless.
+  def down; end
 end

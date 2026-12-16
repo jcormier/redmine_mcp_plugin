@@ -29,10 +29,9 @@ module RedmineMcp
       private
 
       def perform(arguments)
-        issue = Issue.visible(user).find_by(id: arguments['id'].to_i)
-        raise ToolError, "No visible issue with id #{arguments['id'].inspect}" if issue.nil?
+        issue = fetch_issue(arguments['id'])
 
-        authorize!(:add_issue_notes, issue.project)
+        authorize_note!(issue)
         uploads = arguments['uploads'].presence
         raise ToolError, 'notes must not be empty' if arguments['notes'].to_s.strip.empty? && uploads.nil?
 
@@ -47,7 +46,8 @@ module RedmineMcp
         attached = uploads ? queue_uploads!(issue, uploads) : []
         raise ToolError, "Could not add note: #{issue.errors.full_messages.join('; ')}" unless issue.save
 
-        { issue_id: issue.id, journal_id: issue.current_journal&.id, created_on: iso(issue.current_journal&.created_on),
+        { issue_id: issue.id, url: issue_url(issue), journal_id: issue.current_journal&.id,
+          created_on: iso(issue.current_journal&.created_on),
           attachments: Uploads.summarize(attached) }
       end
     end

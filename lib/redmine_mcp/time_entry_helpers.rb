@@ -7,14 +7,24 @@ module RedmineMcp
     module EditPermissions
       # Core permits either permission on an own entry. Prefer a permission the
       # current token can exercise, then a role-grantable scope for OAuth step-up.
-      def required_permissions(_arguments = {}, user: User.current)
+      # Roles differ between projects, so the entry's project decides. Without an
+      # entry of the caller's, as for tools/list, any project does.
+      def required_permissions(arguments = {}, user: User.current)
         candidates = %i[edit_own_time_entries edit_time_entries]
+        entry = TimeEntryHelpers.own_time_entry(user, arguments['id'])
+        return Tools::Base.challengeable(user, entry.project, candidates) if entry
+
         permission = candidates.find { |candidate| user.allowed_to?(candidate, nil, global: true) }
         permission ||= candidates.find do |candidate|
           permission_scopes_can_authorize?(user, permissions: [candidate])
         end
         [permission || :edit_own_time_entries]
       end
+    end
+
+    # Takes raw arguments too: required_permissions runs before they are validated.
+    def self.own_time_entry(user, id)
+      TimeEntry.visible(user).where(user_id: user.id).find_by(id: id.to_s.to_i)
     end
 
     private
@@ -30,7 +40,7 @@ module RedmineMcp
     # the entry is missing, invisible or somebody else's, so the message does
     # not confirm that an entry exists.
     def fetch_own_time_entry(id)
-      time_entry = TimeEntry.visible(user).where(user_id: user.id).find_by(id: id.to_i)
+      time_entry = TimeEntryHelpers.own_time_entry(user, id)
       raise ToolError, "No time entry of yours with id #{id.inspect}" if time_entry.nil?
 
       require_time_tracking!(time_entry.project)

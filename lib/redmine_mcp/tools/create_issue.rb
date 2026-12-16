@@ -27,9 +27,8 @@ module RedmineMcp
           'fixed_version' => { 'type' => 'string', 'description' => 'Target version name. Must be open.' },
           'parent_issue_id' => { 'type' => 'integer',
                                  'description' => 'Parent issue id. Requires the manage_subtasks permission.' },
-          **IssueAttributes.planning_schema(clearable: false),
+          **SHARED_PROPERTIES,
           'watchers' => Watchers::SCHEMA,
-          'custom_fields' => IssueCustomFields::SCHEMA,
           'uploads' => Uploads::SCHEMA
         },
         'required' => %w[project subject],
@@ -40,7 +39,9 @@ module RedmineMcp
         permissions = super
         permissions += %i[manage_subtasks] if arguments.key?('parent_issue_id')
         permissions += %i[add_issue_watchers] if arguments['watchers'].present?
-        permissions << IssueAttributes.private_flag_permission(user) if arguments['is_private'] == true
+        if arguments['is_private'] == true
+          permissions += IssueAttributes.permissions_for_private_issue(user, find_project(user, arguments['project']))
+        end
         permissions
       end
 
@@ -51,6 +52,8 @@ module RedmineMcp
         authorize!(:add_issues, project)
 
         issue = Issue.new(project: project, author: user)
+        # Core applies this default in IssuesController, not in the model.
+        issue.start_date = user.today if Setting.default_issue_start_date_to_creation_date?
         attributes = { 'subject' => arguments['subject'].to_s,
                        'description' => arguments['description'].to_s }
 
@@ -83,41 +86,33 @@ module RedmineMcp
           attributes['category_id'] = category_id_for(issue, category_name)
         end
 
-        if (version_name = arguments['fixed_version'].presence)
-          attributes['fixed_version_id'] = fixed_version_id_for(issue, version_name)
-        end
+        # A blank name means no version here, as for the other optional names.
+        version_arguments = arguments.slice('fixed_version', 'fixed_version_id').compact_blank
+        attributes.merge!(version_attributes(issue, version_arguments))
 
         if (parent_id = arguments['parent_issue_id'].presence)
           attributes['parent_issue_id'] = parent_issue_id_for(issue, parent_id)
         end
 
-        planning_attributes!(attributes, arguments)
-
+        attributes.merge!(shared_attributes(arguments))
         issue.safe_attributes = attributes
         ensure_applied!(issue, attributes)
         if (names = arguments['watchers'].presence)
           authorize!(:add_issue_watchers, project)
           issue.safe_attributes = { 'watcher_user_ids' => Watchers.resolve(issue, user, names).map(&:id) }
         end
-        if (entries = arguments['custom_fields'].presence)
-          issue.safe_attributes = { 'custom_field_values' => IssueCustomFields.resolve(issue, user, entries) }
-        end
+        apply_custom_fields!(issue, arguments['custom_fields'])
         attached = (uploads = arguments['uploads'].presence) ? Uploads.queue!(issue, user, uploads) : []
         raise ToolError, "Could not create issue: #{issue.errors.full_messages.join('; ')}" unless issue.save
 
-        { id: issue.id, subject: issue.subject, project_identifier: project.identifier,
+        { id: issue.id, url: issue_url(issue), subject: issue.subject, project_identifier: project.identifier,
           status: issue.status&.name, tracker: issue.tracker&.name, category: issue.category&.name,
           fixed_version: issue.fixed_version&.name, parent_id: issue.parent_id,
           start_date: issue.start_date&.iso8601, due_date: issue.due_date&.iso8601,
           estimated_hours: issue.estimated_hours, is_private: issue.is_private?,
-          watchers: issue.watcher_users.map { |watcher| identity(watcher) }, custom_fields: visible_custom_fields(issue), created_on: iso(issue.created_on),
+          watchers: issue.watcher_users.map { |watcher| identity(watcher) },
+          custom_fields: visible_custom_fields(issue), created_on: iso(issue.created_on),
           attachments: Uploads.summarize(attached) }
-      end
-
-      def visible_custom_fields(issue)
-        issue.visible_custom_field_values(user).map do |value|
-          { id: value.custom_field_id, name: value.custom_field.name, value: value.value }
-        end
       end
     end
   end
