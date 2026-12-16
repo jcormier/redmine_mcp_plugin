@@ -12,7 +12,7 @@ class McpResourcesControllerTest < Redmine::ControllerTest
   tests McpController
   fixtures :projects, :users, :email_addresses, :roles, :members, :member_roles,
            :issues, :issue_statuses, :trackers, :enumerations, :enabled_modules,
-           :attachments
+           :attachments, :wikis, :wiki_pages, :wiki_contents, :documents
 
   # Attachment 4 is source.rb on issue 2 (ecookbook), readable by jsmith, with a
   # real fixture file on disk. Its stored content type is application/x-ruby, which
@@ -88,11 +88,115 @@ class McpResourcesControllerTest < Redmine::ControllerTest
     assert_equal [], json_body['result']['resources']
   end
 
-  def test_resources_templates_list_publishes_the_single_attachment_template
+  def test_resources_templates_list_publishes_the_two_attachment_templates
     post_mcp rpc('resources/templates/list'), api_key_headers(User.find(2))
 
     templates = json_body['result']['resourceTemplates']
-    assert_equal [RedmineMcp::Resources::ATTACHMENT_URI_TEMPLATE], templates.pluck('uriTemplate')
+    assert_equal [RedmineMcp::Resources::ATTACHMENT_URI_TEMPLATE,
+                  RedmineMcp::Resources::ANY_ATTACHMENT_URI_TEMPLATE], templates.pluck('uriTemplate')
+  end
+
+  # Attachment 23 is a PDF on wiki page CookBook_documentation of ecookbook, 2 is
+  # document.txt on document 1 of ecookbook; neither is reachable through an
+  # issue URI. The fixtures ship no file for attachment 2, so it borrows one.
+  WIKI_ATTACHMENT_URI = 'redmine://attachments/23'
+  DOCUMENT_ATTACHMENT_URI = 'redmine://attachments/2'
+
+  def give_the_document_attachment_a_file
+    Attachment.find(2).update_columns(disk_filename: '060719210727_source.rb')
+  end
+
+  def test_attachment_id_uri_reads_wiki_document_and_issue_attachments
+    give_the_document_attachment_a_file
+    [WIKI_ATTACHMENT_URI, DOCUMENT_ATTACHMENT_URI, 'redmine://attachments/4'].each do |uri|
+      read_attachment(uri, api_key_headers(User.find(2)))
+
+      assert_equal uri, json_body.dig('result', 'contents', 0, 'uri'), response.body
+    end
+  end
+
+  def test_attachment_id_uri_applies_the_containers_view_permission
+    give_the_document_attachment_a_file
+    Role.find(1).remove_permission!(:view_wiki_pages)
+    Role.non_member.remove_permission!(:view_wiki_pages)
+
+    read_attachment(WIKI_ATTACHMENT_URI, api_key_headers(User.find(2)))
+    assert_equal(-32_602, json_body.dig('error', 'code'))
+
+    read_attachment(DOCUMENT_ATTACHMENT_URI, api_key_headers(User.find(2)))
+    assert_equal DOCUMENT_ATTACHMENT_URI, json_body.dig('result', 'contents', 0, 'uri')
+  end
+
+  def test_attachment_id_uri_does_not_read_a_file_in_a_project_the_caller_cannot_see
+    Project.find(1).update_column(:is_public, false)
+
+    # User 8 is not a member of ecookbook.
+    read_attachment(WIKI_ATTACHMENT_URI, api_key_headers(User.find(8)))
+
+    assert_equal(-32_602, json_body.dig('error', 'code'))
+  end
+
+  def test_attachment_id_uri_does_not_read_an_unattached_upload_even_for_its_uploader
+    pending = Attachment.find(4)
+    pending.update_columns(container_id: nil, container_type: nil, author_id: 2)
+
+    read_attachment('redmine://attachments/4', api_key_headers(User.find(2)))
+
+    assert_equal(-32_602, json_body.dig('error', 'code'))
+  end
+
+  def test_attachment_id_uri_of_a_missing_attachment_is_not_found
+    read_attachment('redmine://attachments/999999', api_key_headers(User.find(2)))
+
+    assert_equal(-32_602, json_body.dig('error', 'code'))
+  end
+
+  def test_oauth_read_of_a_wiki_attachment_needs_the_wiki_scope_and_is_challenged_for_it
+    read_attachment(WIKI_ATTACHMENT_URI, oauth_headers(User.find(2), scopes: 'view_project view_issues'))
+
+    assert_response :forbidden
+    assert_match(/scope="view_wiki_pages view_project"/, response.headers['WWW-Authenticate'])
+
+    read_attachment(WIKI_ATTACHMENT_URI, oauth_headers(User.find(2), scopes: 'view_wiki_pages'))
+    assert_equal WIKI_ATTACHMENT_URI, json_body.dig('result', 'contents', 0, 'uri')
+  end
+
+  def test_oauth_read_of_a_document_attachment_is_challenged_for_view_documents
+    give_the_document_attachment_a_file
+    read_attachment(DOCUMENT_ATTACHMENT_URI, oauth_headers(User.find(2), scopes: 'view_project view_issues'))
+
+    assert_response :forbidden
+    assert_match(/scope="view_documents"/, response.headers['WWW-Authenticate'])
+
+    read_attachment(DOCUMENT_ATTACHMENT_URI, oauth_headers(User.find(2), scopes: 'view_documents'))
+    assert_equal DOCUMENT_ATTACHMENT_URI, json_body.dig('result', 'contents', 0, 'uri')
+  end
+
+  def test_oauth_read_is_not_challenged_for_an_attachment_the_roles_do_not_show
+    Project.find(1).update_column(:is_public, false)
+
+    [WIKI_ATTACHMENT_URI, 'redmine://attachments/999999'].each do |uri|
+      read_attachment(uri, oauth_headers(User.find(8), scopes: 'view_project'))
+
+      assert_response :success
+      assert_nil response.headers['WWW-Authenticate']
+      assert_equal(-32_602, json_body.dig('error', 'code'))
+    end
+  end
+
+  def test_get_wiki_page_lists_attachments_with_attachment_id_uris
+    post_mcp rpc('tools/call', { 'name' => 'get_wiki_page',
+                                 'arguments' => { 'project' => 'ecookbook', 'title' => 'CookBook_documentation' } }),
+             api_key_headers(User.find(2))
+
+    result = json_body['result']
+    assert_not result['isError'], response.body
+    page = result['structuredContent']
+    assert_equal 2, page['attachments_count']
+    assert_equal WIKI_ATTACHMENT_URI, page['attachments'].first['resource_uri']
+    assert_equal 'ecookbook-gantt.pdf', page['attachments'].first['filename']
+    links = result['content'].select { |block| block['type'] == 'resource_link' }
+    assert_equal [WIKI_ATTACHMENT_URI, 'redmine://attachments/24'], links.pluck('uri')
   end
 
   def test_resources_read_returns_a_typed_non_text_attachment_as_a_blob

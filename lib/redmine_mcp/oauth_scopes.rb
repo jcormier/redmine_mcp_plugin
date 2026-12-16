@@ -48,12 +48,17 @@ module RedmineMcp
       offered_read_scopes + offered_write_scopes
     end
 
-    # Read scopes of optional host plugins. They are selected like the write
-    # scopes, not added to the bootstrap, because an OAuth application created
-    # before the plugin was installed does not allow them. Unlike the write
-    # scopes they are also requested in read-only mode.
+    # Core read permissions that only matter for reading an attachment on a
+    # document, a project or version file, a forum message or a news item.
+    ATTACHMENT_READ_SCOPES = %w[view_documents view_files view_messages view_news].freeze
+
+    # Read scopes outside the bootstrap: the attachment-only ones above and those
+    # of optional host plugins. They are selected like the write scopes, not
+    # added to the bootstrap, because an OAuth application created before they
+    # were offered does not allow them. Unlike the write scopes they are also
+    # requested in read-only mode.
     def offered_read_scopes
-      Integrations.checklists? ? %w[view_checklists] : []
+      ATTACHMENT_READ_SCOPES + (Integrations.checklists? ? %w[view_checklists] : [])
     end
 
     # Write scopes an administrator may request at sign-in, in registry order:

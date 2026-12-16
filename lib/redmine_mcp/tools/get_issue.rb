@@ -237,43 +237,16 @@ module RedmineMcp
         [[requested, 1].max, Settings.max_results].min
       end
 
-      # Metadata only; bytes are read through the attachment Resource, so each
-      # item carries its stable resource URI rather than content. The
-      # human_download_url is a credential-free manual fallback for a user already
-      # authenticated to Redmine -- not a client-fetchable MCP resource -- and is
-      # what the too-large resources/read error points back to.
       def attachment_metadata(issue, attachment)
-        {
-          id: attachment.id,
-          filename: attachment.filename,
-          filesize: attachment.filesize,
-          content_type: attachment.content_type.presence,
-          description: attachment.description.presence,
-          author: identity(attachment.author),
-          created_on: iso(attachment.created_on),
-          resource_uri: "redmine://issues/#{issue.id}/attachments/#{attachment.id}",
-          human_download_url: RedmineMcp::Resources.download_url(attachment)
-        }
+        attachment_row(attachment, "redmine://issues/#{issue.id}/attachments/#{attachment.id}")
       end
 
-      # A resource_link block per returned attachment, so a client with a
-      # resource-selection UI can pull the bytes through resources/read without
-      # the model first restating the URI. Built from the metadata already in the
-      # payload's attachment page, so it stays in step with the include and is
-      # empty whenever that include was not requested.
+      # Built from the metadata already in the payload's attachment page, so the
+      # links stay in step with the include and are empty whenever that include
+      # was not requested.
       def content_blocks(payload)
         page = payload[:attachments]
-        items = page.is_a?(Hash) ? Array(page[:items]) : []
-        items.map do |item|
-          {
-            type: 'resource_link',
-            uri: item[:resource_uri],
-            name: item[:filename],
-            description: item[:description],
-            mimeType: item[:content_type],
-            size: item[:filesize]
-          }.compact
-        end
+        resource_links(page.is_a?(Hash) ? page[:items] : [])
       end
     end
   end

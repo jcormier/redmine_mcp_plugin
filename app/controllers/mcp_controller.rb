@@ -209,23 +209,25 @@ class McpController < ApplicationController
   end
 
   # Pre-authorizes a resources/read the way authorize_tool_call pre-authorizes a
-  # read tool: reading any attachment is gated on :view_issues, so an OAuth token
-  # too narrow for it gets a read-tier step-up challenge for that fixed scope.
-  # The challenged scope is request-level, not attachment-specific, so it reveals
-  # nothing about whether a given attachment exists. When the caller's role itself
-  # cannot grant the permission a scope step-up is futile, so the request falls
+  # read tool: an OAuth token too narrow for the read gets a read-tier step-up
+  # challenge. Resources.challenge_permission picks the scope (view_issues for an
+  # issue URI, the container's view permission for an attachment-id URI) and
+  # returns nil whenever a challenge would be futile or would tell the caller
+  # about an attachment their own roles do not show them. Those requests fall
   # through to the SDK handler, which answers every unavailable resource with the
   # same -32602. Non-OAuth modes carry full permissions and need no challenge.
   def authorize_resource_read(message)
     return true unless message['method'] == 'resources/read'
     return true unless @mcp_auth[:mode] == :oauth2
-    return true if User.current.allowed_to?(RedmineMcp::Resources::READ_PERMISSION, nil, global: true)
-    return true unless RedmineMcp::Resources.role_can_read?(User.current)
+
+    uri = message['params'].is_a?(Hash) ? message['params']['uri'] : nil
+    permission = RedmineMcp::Resources.challenge_permission(uri, User.current, oauth_scopes: @mcp_auth[:scopes])
+    return true if permission.nil?
 
     response.set_header(
       'WWW-Authenticate',
       RedmineMcp::ScopeChallenge.header(
-        permissions: [RedmineMcp::Resources::READ_PERMISSION],
+        permissions: [permission],
         write: false,
         resource_metadata: oauth_protected_resource_url
       )

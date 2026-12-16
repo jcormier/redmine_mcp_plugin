@@ -237,11 +237,14 @@ the configured maximum (100 by default, with an absolute maximum of 1000).
 
 ## Attaching files
 
-Attaching a file to an issue takes two steps, as in Redmine's REST API. First,
+Attaching a file to an issue or a wiki page takes two steps, as in Redmine's REST API. First,
 store the file as a pending upload and get a token. Then pass the token in the
-`uploads` argument of `create_issue`, `update_issue`, or `add_issue_note`. Each
+`uploads` argument of `create_issue`, `update_issue`, `add_issue_note`, or
+`create_wiki_page`. Each
 upload entry is `{token, filename?, description?, content_type?}`. A call accepts
-at most 10 uploads. `add_issue_note` accepts uploads without note text. There are
+at most 10 uploads. `add_issue_note` accepts uploads without note text, and
+`create_wiki_page` without `text` attaches to an existing page and leaves its text
+and history alone. There are
 three ways to get a token:
 
 - **`create_attachment_upload`** is for a file in the client's own environment,
@@ -365,30 +368,46 @@ without the marker gets that section appended at the end, so an edit cannot
 drop the request. Prompt names, titles, descriptions, and arguments are not
 editable.
 
-## Resources (issue attachments)
+## Resources (attachments)
 
-The server declares the `resources` capability for one thing: the bytes of a file
-attached to a visible issue. It is application- or user-selected context, not a
-model-driven tool. `resources/list` is empty and `resources/templates/list`
-publishes a single template:
+The server declares the `resources` capability for one thing: the bytes of an
+attached file. It is application- or user-selected context, not a model-driven
+tool. `resources/list` is empty and `resources/templates/list` publishes two
+templates:
 
 ```
 redmine://issues/{issue_id}/attachments/{attachment_id}
+redmine://attachments/{attachment_id}
 ```
 
-Call `get_issue` with `include_attachments: true` to discover concrete
-attachments: each is returned as metadata (including its `resource_uri` and a
-credential-free `human_download_url`) and as a `resource_link` content block a
-resource-aware client can select. Fetch the bytes with `resources/read` on the
-`resource_uri`. The read runs as the authenticated user and rechecks issue and
-attachment visibility every time, so a URI is not a capability.
+The first reads a file through its issue. The second reads any attached file by
+its id: one on a wiki page, a document, a project or version file, a news item, a
+forum message, or an issue. An upload that is not attached to anything yet cannot
+be read.
+
+Call `get_issue` with `include_attachments: true`, or `get_wiki_page`, to discover
+concrete attachments: each is returned as metadata (including its `resource_uri`
+and a credential-free `human_download_url`) and as a `resource_link` content block
+a resource-aware client can select. There is no tool that lists the files of the
+other containers, so those are read by an id the user already has, for example
+from an attachment link. Fetch the bytes with `resources/read` on the
+`resource_uri`. The read runs as the authenticated user and rechecks visibility
+every time, with the same rule Redmine's own download uses, so a URI is not a
+capability.
 
 Safe UTF-8 text is returned as `text`; every other type, including HTML and SVG,
 is returned as a base64 `blob`. One read is capped at 5 MiB; a larger but visible
 attachment is refused with a pointer to its `human_download_url`, which a user
 already signed in to Redmine can open in a browser. The capability offers no
-subscriptions or change notifications. OAuth callers need the `view_issues` scope
-and are challenged to elevate to it when a narrower token is presented.
+subscriptions or change notifications.
+
+OAuth callers need the scope that lets them view what the file is attached to:
+`view_issues`, `view_wiki_pages`, `view_documents`, `view_files` (project and
+version files), `view_messages`, or `view_news`. The first two are part of every
+sign-in. The other four can be ticked under **Additional scopes requested at
+sign-in**, and each OAuth application must allow them first. A token that is too
+narrow is challenged to elevate, but only for a file the user's own roles let
+them see; anything else is answered as not found.
 
 ## Protocol behavior
 

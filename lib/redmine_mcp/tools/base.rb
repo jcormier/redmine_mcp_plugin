@@ -322,6 +322,41 @@ module RedmineMcp
         Uploads.queue!(issue, user, uploads)
       end
 
+      # Attachment metadata only; bytes are read through the attachment Resource,
+      # so each row carries its stable +resource_uri+ rather than content. The
+      # human_download_url is a credential-free manual fallback for a user already
+      # authenticated to Redmine -- not a client-fetchable MCP resource -- and is
+      # what the too-large resources/read error points back to.
+      def attachment_row(attachment, resource_uri)
+        {
+          id: attachment.id,
+          filename: attachment.filename,
+          filesize: attachment.filesize,
+          content_type: attachment.content_type.presence,
+          description: attachment.description.presence,
+          author: identity(attachment.author),
+          created_on: iso(attachment.created_on),
+          resource_uri: resource_uri,
+          human_download_url: RedmineMcp::Resources.download_url(attachment)
+        }
+      end
+
+      # A resource_link block per attachment row, so a client with a
+      # resource-selection UI can pull the bytes through resources/read without
+      # the model first restating the URI.
+      def resource_links(rows)
+        Array(rows).map do |item|
+          {
+            type: 'resource_link',
+            uri: item[:resource_uri],
+            name: item[:filename],
+            description: item[:description],
+            mimeType: item[:content_type],
+            size: item[:filesize]
+          }.compact
+        end
+      end
+
       # Applies the administrator's ceiling and clamps to one in case a tool's
       # schema omits its minimum, preventing invalid limits from reaching Rails.
       def limit_for(arguments)

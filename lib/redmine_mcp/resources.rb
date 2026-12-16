@@ -4,7 +4,9 @@ require 'base64'
 
 module RedmineMcp
   # Application-controlled MCP resources. The only exposed resource type is an
-  # issue attachment's bytes, addressed by the dynamic URI template below. The
+  # attachment's bytes, addressed by one of the two dynamic URI templates below:
+  # through its issue, or by attachment id alone for a file on any container
+  # (wiki page, document, project or version file, news item, forum message). The
   # client or user decides whether an attachment enters context: `get_issue`
   # surfaces attachment metadata and `resource_link` blocks, and the bytes are
   # delivered here through `resources/read`. No attachment bytes are returned by a
@@ -24,7 +26,13 @@ module RedmineMcp
     ATTACHMENT_URI_PATTERN =
       %r{\Aredmine://issues/(?<issue_id>\d+)/attachments/(?<attachment_id>\d+)\z}.freeze
 
-    # Reading any attachment is gated on viewing its issue. The controller offers
+    # Any attachment by its id alone, whatever it is attached to. `get_wiki_page`
+    # builds this shape. Unattached uploads are never readable through it.
+    ANY_ATTACHMENT_URI_TEMPLATE = 'redmine://attachments/{attachment_id}'
+
+    ANY_ATTACHMENT_URI_PATTERN = %r{\Aredmine://attachments/(?<attachment_id>\d+)\z}.freeze
+
+    # Reading an attachment through an issue URI is gated on viewing its issue. The controller offers
     # an OAuth step-up for this fixed permission; the read handler re-checks it
     # per issue so a URI remains a name, not a capability.
     READ_PERMISSION = :view_issues
@@ -64,6 +72,14 @@ module RedmineMcp
             title: 'Issue attachment',
             description: 'Bytes of a file attached to a visible Redmine issue, addressed by ' \
                          'issue id and attachment id. Read through resources/read.'
+          ),
+          MCP::ResourceTemplate.new(
+            uri_template: ANY_ATTACHMENT_URI_TEMPLATE,
+            name: 'attachment',
+            title: 'Attachment',
+            description: 'Bytes of a file attached to anything you may view in Redmine (a wiki page, ' \
+                         'document, project or version file, news item, forum message, or issue), ' \
+                         'addressed by attachment id. Read through resources/read.'
           )
         ]
       end
@@ -78,15 +94,22 @@ module RedmineMcp
       def read(params, user:)
         uri = param(params, :uri).to_s
         issue_id, attachment_id = parse_uri(uri)
-        not_found!(uri) if issue_id.nil?
-
-        issue = Issue.visible(user).find_by(id: issue_id)
-        not_found!(uri) if issue.nil?
-        not_found!(uri) unless user.allowed_to?(READ_PERMISSION, issue.project)
+        not_found!(uri) if attachment_id.nil?
 
         attachment = Attachment.find_by(id: attachment_id)
         not_found!(uri) if attachment.nil?
-        not_found!(uri) unless attached_to?(attachment, issue)
+
+        if issue_id
+          issue = Issue.visible(user).find_by(id: issue_id)
+          not_found!(uri) if issue.nil?
+          not_found!(uri) unless user.allowed_to?(READ_PERMISSION, issue.project)
+          not_found!(uri) unless attached_to?(attachment, issue)
+        else
+          # Core's Attachment#visible? lets an uploader see their own unattached
+          # upload; those are not resources. For the rest it applies the
+          # container's own visibility and view permission, OAuth scopes included.
+          not_found!(uri) if attachment.container.nil?
+        end
         not_found!(uri) unless attachment.visible?(user) && attachment.readable?
 
         enforce_size!(attachment)
@@ -103,6 +126,34 @@ module RedmineMcp
         roles.any? { |role| role.allowed_to?(READ_PERMISSION) }
       end
 
+      # The permission an OAuth token should be challenged for before this read,
+      # or nil when no step-up would help. An issue URI is gated on the fixed
+      # view_issues, which says nothing about the attachment. An attachment-id
+      # URI is gated on its container's view permission, so the challenge names
+      # what the file is attached to; it is therefore issued only when the
+      # caller's roles alone already let them see that attachment. Everything
+      # else falls through to the handler's uniform not-found.
+      def challenge_permission(uri, user, oauth_scopes:)
+        issue_id, attachment_id = parse_uri(uri.to_s)
+        return nil if attachment_id.nil?
+
+        if issue_id
+          return nil if user.allowed_to?(READ_PERMISSION, nil, global: true)
+
+          return role_can_read?(user) ? READ_PERMISSION : nil
+        end
+
+        attachment = Attachment.find_by(id: attachment_id)
+        container = attachment&.container
+        return nil if container.nil?
+
+        permission = container.class.attachable_options[:view_permission]
+        return nil unless ScopeChallenge::SCOPE_TIERS.key?(permission)
+        return nil if user.allowed_to?(permission, container.project)
+
+        role_sees?(attachment, user, oauth_scopes: oauth_scopes) ? permission : nil
+      end
+
       # A plain https URL a user already authenticated to Redmine can open in a
       # browser. It carries no credential and is never advertised as a
       # client-fetchable MCP resource; it is the manual fallback surfaced in
@@ -116,11 +167,24 @@ module RedmineMcp
 
       private
 
+      # [issue id or nil, attachment id]; both nil for a malformed URI.
       def parse_uri(uri)
-        match = ATTACHMENT_URI_PATTERN.match(uri)
-        return [nil, nil] unless match
+        if (match = ATTACHMENT_URI_PATTERN.match(uri))
+          [match[:issue_id].to_i, match[:attachment_id].to_i]
+        elsif (match = ANY_ATTACHMENT_URI_PATTERN.match(uri))
+          [nil, match[:attachment_id].to_i]
+        else
+          [nil, nil]
+        end
+      end
 
-        [match[:issue_id].to_i, match[:attachment_id].to_i]
+      # Attachment visibility by role alone: OAuth narrowing is cleared and then
+      # restored exactly, as Tools::Base.role_allows? does.
+      def role_sees?(attachment, user, oauth_scopes:)
+        user.oauth_scope = nil
+        attachment.visible?(user)
+      ensure
+        user.oauth_scope = oauth_scopes
       end
 
       # The container must be exactly this issue: an attachment addressed through

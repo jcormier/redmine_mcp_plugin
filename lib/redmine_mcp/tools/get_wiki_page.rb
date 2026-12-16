@@ -5,7 +5,7 @@ module RedmineMcp
     class GetWikiPage < Base
       tool_name 'get_wiki_page'
       title 'Get wiki page'
-      description 'Fetch the text of one wiki page.'
+      description 'Fetch the text of one wiki page, with the metadata of its attached files.'
       permission :view_wiki_pages
       input_schema(
         'type' => 'object',
@@ -34,8 +34,25 @@ module RedmineMcp
           project_identifier: page.project.identifier,
           version: page.content&.version,
           text: page.content&.text,
-          updated_on: iso(page.updated_on)
+          updated_on: iso(page.updated_on),
+          **attachments_of(page)
         }
+      end
+
+      # Metadata of the page's files, capped like any list. The bytes are read
+      # through the attachment Resource each row names.
+      def attachments_of(page)
+        return { attachments_count: 0, attachments: [] } unless page.attachments_visible?(user)
+
+        files = page.attachments.sort_by(&:id)
+        rows = files.first(Settings.max_results).map do |attachment|
+          attachment_row(attachment, "redmine://attachments/#{attachment.id}")
+        end
+        { attachments_count: files.size, attachments: rows }
+      end
+
+      def content_blocks(payload)
+        resource_links(payload[:attachments])
       end
     end
   end

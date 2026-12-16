@@ -24,6 +24,12 @@ module RedmineMcp
       # RedmineUP Checklists. Declared even when that plugin is absent, so a
       # challenge cannot fail open if a checklist tool is mounted.
       view_checklists: :read,
+      # Gate only the attachment resource: files on documents, project and
+      # version files, forum messages and news.
+      view_documents: :read,
+      view_files: :read,
+      view_messages: :read,
+      view_news: :read,
 
       admin: :write,
       add_issues: :write,

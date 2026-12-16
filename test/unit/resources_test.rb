@@ -15,12 +15,12 @@ class RedmineMcpResourcesTest < ActiveSupport::TestCase
     assert_equal [], RedmineMcp::Resources.all
   end
 
-  def test_templates_publishes_only_the_attachment_template
+  def test_templates_publishes_only_the_two_attachment_templates
     templates = RedmineMcp::Resources.templates
 
-    assert_equal 1, templates.size
-    assert_equal RedmineMcp::Resources::ATTACHMENT_URI_TEMPLATE, templates.first.uri_template
-    assert_equal 'issue_attachment', templates.first.name
+    assert_equal [RedmineMcp::Resources::ATTACHMENT_URI_TEMPLATE,
+                  RedmineMcp::Resources::ANY_ATTACHMENT_URI_TEMPLATE], templates.map(&:uri_template)
+    assert_equal %w[issue_attachment attachment], templates.map(&:name)
   end
 
   def test_read_permission_is_view_issues
