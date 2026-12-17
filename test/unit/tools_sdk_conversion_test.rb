@@ -31,12 +31,12 @@ class RedmineMcpToolsSdkConversionTest < ActiveSupport::TestCase
     end
   end
 
-  # Expected to be twenty-eight (14 read + 14 write); a tool silently dropped from or
+  # Expected to be twenty-nine (14 read + 15 write); a tool silently dropped from or
   # added to the registry would be a security-relevant regression, so the count
   # is pinned.
   def test_registry_exposes_all_twenty_eight_tools
-    assert_equal 28, RedmineMcp::Registry.built_in.size
-    assert_equal 14, RedmineMcp::Registry.built_in.count(&:write?)
+    assert_equal 29, RedmineMcp::Registry.built_in.size
+    assert_equal 15, RedmineMcp::Registry.built_in.count(&:write?)
   end
 
   # The two checklist tools exist only next to the RedmineUP Checklists plugin.
@@ -68,7 +68,7 @@ class RedmineMcpToolsSdkConversionTest < ActiveSupport::TestCase
   def test_write_tools_carry_a_non_read_only_hint
     write_tools = ALL_TOOLS.select(&:write?)
 
-    assert_equal %w[create_issue update_issue add_issue_relation remove_issue_relation add_issue_watcher
+    assert_equal %w[create_issue update_issue copy_issue add_issue_relation remove_issue_relation add_issue_watcher
                     add_issue_note create_attachment_upload
                     upload_attachment_from_url upload_attachment_content create_version create_wiki_page
                     create_time_entry update_time_entry delete_time_entry].sort,

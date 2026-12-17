@@ -661,7 +661,119 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     assert_equal 'Changed', Issue.find(1).subject
   end
 
+  # --- copy_issue -------------------------------------------------------------
+
+  def test_copy_issue_copies_within_the_project_and_links_the_copy
+    source = Issue.find(1)
+
+    with_settings link_copied_issue: 'ask' do
+      copy = succeed('copy_issue', { 'id' => 1 })
+
+      issue = Issue.find(copy['id'])
+      assert_not_equal 1, issue.id
+      assert_equal 1, copy['copied_from']
+      assert_equal source.subject, issue.subject
+      assert_equal source.description, issue.description
+      assert_equal source.project, issue.project
+      assert_equal source.tracker, issue.tracker
+      assert_equal MANAGER, issue.author_id
+      assert_equal issue.tracker.default_status, issue.status
+      assert_equal custom_values(1, 1, 2), custom_values(issue.id, 1, 2)
+      assert copy['linked']
+      assert IssueRelation.exists?(issue_from_id: 1, issue_to_id: issue.id, relation_type: 'copied_to')
+    end
+  end
+
+  def test_copy_issue_into_another_project_with_a_new_subject_and_no_link
+    with_settings link_copied_issue: 'ask', cross_project_issue_relations: '1' do
+      copy = succeed('copy_issue', { 'id' => 1, 'project' => 'onlinestore', 'subject' => 'Copied over',
+                                     'link' => false })
+
+      issue = Issue.find(copy['id'])
+      assert_equal 'onlinestore', issue.project.identifier
+      assert_equal 'Copied over', issue.subject
+      assert_not copy['linked']
+      assert_not IssueRelation.exists?(issue_to_id: issue.id)
+    end
+  end
+
+  def test_copy_issue_follows_the_administrators_link_setting
+    with_settings link_copied_issue: 'yes' do
+      assert succeed('copy_issue', { 'id' => 1, 'link' => false })['linked']
+    end
+    with_settings link_copied_issue: 'no' do
+      assert_not succeed('copy_issue', { 'id' => 1, 'link' => true })['linked']
+    end
+  end
+
+  def test_copy_issue_copies_subtasks_only_on_request
+    child = Issue.create!(project_id: 1, tracker_id: 1, author_id: MANAGER, subject: 'Child of 1',
+                          parent_issue_id: 1, priority: IssuePriority.default || IssuePriority.first)
+
+    plain = succeed('copy_issue', { 'id' => 1 })
+    assert_empty Issue.find(plain['id']).children
+    assert_not plain.key?('subtasks_copied')
+
+    copy = succeed('copy_issue', { 'id' => 1, 'copy_subtasks' => true })
+    assert_equal [child.subject], Issue.find(copy['id']).children.map(&:subject)
+    assert_equal 1, copy['subtasks_copied']
+    assert_equal 1, copy['subtasks_of_original']
+  end
+
+  def test_copy_issue_drops_a_version_a_new_issue_cannot_have_and_says_so
+    closed = Version.find(1)
+    assert_equal 'closed', closed.status
+    Issue.find(1).update_column(:fixed_version_id, closed.id)
+
+    copy = succeed('copy_issue', { 'id' => 1 })
+
+    assert_nil Issue.find(copy['id']).fixed_version
+    assert_equal ['fixed_version'], copy['not_copied']
+  end
+
+  def test_copy_issue_needs_copy_issues_on_the_original_and_add_issues_on_the_target
+    Role.find(1).remove_permission!(:copy_issues)
+    assert_no_difference 'Issue.count' do
+      call_tool('copy_issue', { 'id' => 1 })
+    end
+    assert(json_body.key?('error') || json_body.dig('result', 'isError'), response.body)
+
+    Role.find(1).add_permission!(:copy_issues)
+    Role.find(1).remove_permission!(:add_issues)
+    assert_no_difference 'Issue.count' do
+      call_tool('copy_issue', { 'id' => 1 })
+    end
+    assert(json_body.key?('error') || json_body.dig('result', 'isError'), response.body)
+  end
+
+  def test_copy_issue_needs_both_scopes_from_an_oauth_token
+    tick('copy_issues')
+    assert_no_difference 'Issue.count' do
+      call_tool('copy_issue', { 'id' => 1 }, oauth: 'view_project view_issues add_issues')
+      assert_response :forbidden
+      call_tool('copy_issue', { 'id' => 1 }, oauth: 'view_project view_issues copy_issues')
+      assert_response :forbidden
+    end
+
+    assert_difference 'Issue.count', 1 do
+      call_tool('copy_issue', { 'id' => 1 }, oauth: 'view_project view_issues add_issues copy_issues')
+      assert_response :success
+      assert_not json_body['result']['isError'], response.body
+    end
+  end
+
+  def test_copy_issue_scope_is_offered_but_not_requested_by_default
+    assert_includes RedmineMcp::OauthScopes.offered_write_scopes, 'copy_issues'
+    assert_not_includes RedmineMcp::OauthScopes.initial, 'copy_issues'
+  end
+
   private
+
+  def tick(*scopes)
+    selected = RedmineMcp::Settings::DEFAULTS['sign_in_write_scopes'] + scopes
+    Setting.plugin_redmine_mcp = Setting.plugin_redmine_mcp.merge('sign_in_write_scopes' => selected)
+    Setting.clear_cache
+  end
 
   def api_key_headers
     { 'X-Redmine-API-Key' => User.find(MANAGER).api_key }

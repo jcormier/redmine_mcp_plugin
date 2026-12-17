@@ -33,6 +33,7 @@ module RedmineMcp
           Tools::ListIssueCustomFields,
           Tools::CreateIssue,
           Tools::UpdateIssue,
+          Tools::CopyIssue,
           Tools::AddIssueRelation,
           Tools::RemoveIssueRelation,
           Tools::AddIssueWatcher,

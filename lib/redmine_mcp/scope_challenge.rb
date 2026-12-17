@@ -34,6 +34,7 @@ module RedmineMcp
       admin: :write,
       add_issues: :write,
       edit_issues: :write,
+      copy_issues: :write,
       manage_subtasks: :write,
       manage_issue_relations: :write,
       add_issue_watchers: :write,
