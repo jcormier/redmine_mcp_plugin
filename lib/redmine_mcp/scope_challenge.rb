@@ -30,6 +30,8 @@ module RedmineMcp
       view_files: :read,
       view_messages: :read,
       view_news: :read,
+      # Gates only changeset (commit message) results of the search tool.
+      view_changesets: :read,
 
       admin: :write,
       add_issues: :write,

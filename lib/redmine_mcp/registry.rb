@@ -23,6 +23,7 @@ module RedmineMcp
           Tools::GetProject,
           Tools::GetIssue,
           Tools::SearchIssues,
+          Tools::Search,
           Tools::ListWikiPages,
           Tools::GetWikiPage,
           Tools::ListEnumerations,

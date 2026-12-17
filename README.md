@@ -173,6 +173,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Status catalog | `list_statuses` | None |
 | Versions | `list_versions` | `view_issues`; time totals also require `view_time_entries` |
 | Groups | `get_group` | Filtered by Redmine principal visibility |
+| Search everything | `search` (issues, wiki pages, news, documents, changesets, forum messages, projects) | `view_project`, plus the view permission of each kind of content; a kind the caller may not view is left out and `searched_types` says which were searched |
 | Wiki pages | `list_wiki_pages`, `get_wiki_page` | `view_wiki_pages` |
 | Metadata | `list_enumerations` | None |
 | Users | `list_users` | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them |
@@ -211,6 +212,15 @@ time on an issue, because it may not read it.
 `search_notes: true` against the notes the caller may read as well, so one query
 searches all of an issue's text. Private notes are matched only for callers whose
 role and token allow reading them.
+
+`search` is Redmine's own search box: one query across issues, wiki pages, news,
+documents, changesets, forum messages and projects, ranked together, each result
+with an excerpt around the match and a `url`. It can be limited to a project (with
+or without subprojects), to some `types`, to titles, to open issues, and can match
+attachment names. OAuth callers get news, documents, forum messages and
+changesets only with `view_news`, `view_documents`, `view_messages` and
+`view_changesets`, which an administrator can add under **Additional scopes
+requested at sign-in**. Search types that other plugins register are not searched.
 
 `search_issues` accepts native Redmine filters through `filters`, including named
 assignees/authors, status, dates, custom fields, and native numeric IDs. Conditions
