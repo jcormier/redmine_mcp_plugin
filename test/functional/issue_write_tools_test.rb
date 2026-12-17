@@ -661,6 +661,31 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     assert_equal 'Changed', Issue.find(1).subject
   end
 
+  # --- tools turned off -------------------------------------------------------
+
+  def test_a_tool_turned_off_is_not_listed_and_cannot_be_called_by_any_means
+    Setting.plugin_redmine_mcp = Setting.plugin_redmine_mcp.to_h.merge('disabled_tools' => %w[update_issue get_project])
+    Setting.clear_cache
+
+    post_rpc('tools/list', {}, api_key_headers)
+    names = json_body['result']['tools'].pluck('name')
+    assert_not_includes names, 'update_issue'
+    assert_not_includes names, 'get_project'
+    assert_includes names, 'create_issue'
+
+    assert_no_difference 'Journal.count' do
+      call_tool('update_issue', { 'id' => 1, 'subject' => 'Off' })
+      assert_response :forbidden
+      call_tool('update_issue', { 'id' => 1, 'subject' => 'Off' }, oauth: 'view_project view_issues edit_issues')
+      assert_response :forbidden
+      assert_nil response.headers['WWW-Authenticate']
+    end
+    call_tool('get_project', { 'project' => 'ecookbook' })
+    assert_response :forbidden
+
+    assert_equal 'Still on', succeed('create_issue', { 'project' => 'ecookbook', 'subject' => 'Still on' })['subject']
+  end
+
   # --- copy_issue -------------------------------------------------------------
 
   def test_copy_issue_copies_within_the_project_and_links_the_copy

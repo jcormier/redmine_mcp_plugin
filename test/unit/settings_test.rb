@@ -80,6 +80,18 @@ class RedmineMcpSettingsTest < ActiveSupport::TestCase
     with_settings_hash('max_results' => 'abc')   { assert_equal 100, S.max_results }
   end
 
+  def test_disabled_tools_is_a_clean_list_and_tools_are_on_by_default
+    with_settings_hash({}) do
+      assert_equal [], S.disabled_tools
+      assert S.tool_enabled?('delete_time_entry')
+    end
+    with_settings_hash('disabled_tools' => ['', 'delete_time_entry', ' copy_issue ', 'delete_time_entry']) do
+      assert_equal %w[delete_time_entry copy_issue], S.disabled_tools
+      assert_not S.tool_enabled?('delete_time_entry')
+      assert S.tool_enabled?('create_issue')
+    end
+  end
+
   def test_tool_request_url_is_one_http_url_or_nothing
     with_settings_hash({}) { assert_nil S.tool_request_url }
     with_settings_hash('tool_request_url' => " https://redmine.example/projects/mcp/issues/new \n") do

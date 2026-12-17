@@ -39,6 +39,10 @@ module RedmineMcp
       # The Redmine host itself is always allowed. Requests with no Origin
       # header (the usual case outside a browser) are unaffected.
       'allowed_origins' => '',
+      # Names of tools an administrator turned off on the Tools tab. A list of
+      # what is off, not of what is on, so a tool added by an upgrade or by
+      # another plugin works without a visit to the settings page.
+      'disabled_tools' => [].freeze,
       'max_results' => '100',
       # Where users should ask for a tool this server lacks, as an http(s) URL:
       # usually the new-issue page or issue list of a project on some Redmine,
@@ -106,6 +110,14 @@ module RedmineMcp
         raw = all['sign_in_write_scopes']
         raw = DEFAULTS['sign_in_write_scopes'] if raw.nil?
         Array(raw).map { |scope| scope.to_s.strip }.reject(&:empty?).uniq
+      end
+
+      def disabled_tools
+        Array(all['disabled_tools']).map { |name| name.to_s.strip }.reject(&:empty?).uniq
+      end
+
+      def tool_enabled?(name)
+        !disabled_tools.include?(name.to_s)
       end
 
       def url_upload_allowed_hosts

@@ -6,6 +6,9 @@
 %>
 
 <p><em class="info"><%= l('redmine_mcp.settings.tools_intro') %></em></p>
+<%# Submitted even with every box clear, so the last tool can be turned on again. %>
+<%= hidden_field_tag 'settings[disabled_tools][]', '', id: nil %>
+<% disabled_tools = RedmineMcp::Settings.disabled_tools %>
 
 <% RedmineMcp::Registry.all.each do |tool| %>
   <%
@@ -26,8 +29,17 @@
         <em class="info">(<%= l('redmine_mcp.settings.registered_by', plugin: source) %>)</em>
       <% end %>
       <% if edited %><em class="info">(<%= l('redmine_mcp.settings.edited') %>)</em><% end %>
+      <% if disabled_tools.include?(tool.name_value) %>
+        <em class="info">(<%= l('redmine_mcp.settings.tool_off') %>)</em>
+      <% end %>
     </legend>
     <div style="display: none;">
+      <p>
+        <label for="settings_disabled_tools_<%= tool.name_value %>"><%= l('redmine_mcp.settings.tool_disabled') %></label>
+        <%= check_box_tag 'settings[disabled_tools][]', tool.name_value, disabled_tools.include?(tool.name_value),
+                          id: "settings_disabled_tools_#{tool.name_value}" %>
+        <em class="info"><%= l('redmine_mcp.settings.tool_disabled_hint') %></em>
+      </p>
       <p>
         <label for="settings_<%= tool.description_setting_key %>"><%= l('redmine_mcp.settings.tool_description') %></label>
         <%= text_area_tag "settings[#{tool.description_setting_key}]",

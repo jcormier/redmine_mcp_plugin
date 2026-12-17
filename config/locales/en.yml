@@ -49,5 +49,8 @@ en:
       tool_description: Description
       parameter_required: required
       edited: edited
+      tool_off: turned off
+      tool_disabled: Turn this tool off
+      tool_disabled_hint: "A tool that is turned off is not listed to any client and cannot be called, whatever the user's permissions and the token's scopes."
       registered_by: "from plugin %{plugin}"
       restore_defaults: Restore defaults

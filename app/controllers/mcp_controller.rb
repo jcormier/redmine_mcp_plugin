@@ -142,7 +142,9 @@ class McpController < ApplicationController
     tool = registered_called_tool(message)
     return true if tool.nil?
 
-    if tool.write? && RedmineMcp::Settings.read_only?
+    # Read-only mode and a tool turned off are the administrator's decisions; no
+    # scope changes either, so neither is challenged.
+    if (tool.write? && RedmineMcp::Settings.read_only?) || !RedmineMcp::Settings.tool_enabled?(tool.name_value)
       head :forbidden
       return false
     end

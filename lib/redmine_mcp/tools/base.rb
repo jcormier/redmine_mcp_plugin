@@ -88,6 +88,7 @@ module RedmineMcp
         # the user to reconnect for nothing, or into an invalid_scope refusal
         # from an OAuth application that does not allow the scope.
         def available_to?(user, oauth_scopes:)
+          return false unless Settings.tool_enabled?(name_value)
           return false if write? && Settings.read_only?
           return false unless OauthScopes.obtainable?(oauth_scopes, [mcp_permission].compact)
 
@@ -254,6 +255,7 @@ module RedmineMcp
       def run(arguments)
         klass = self.class
         arguments = arguments.to_h.deep_stringify_keys
+        return refusal unless Settings.tool_enabled?(klass.name_value)
         return refusal if klass.write? && Settings.read_only?
         return refusal unless klass.required_permissions(arguments, user: user).all? do |permission|
           user.allowed_to?(permission, nil, global: true)

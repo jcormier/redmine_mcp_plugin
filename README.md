@@ -160,6 +160,12 @@ The available tool list varies with the authenticated user's access. Read-only
 mode is on by default; while it is on, write tools are absent from `tools/list` and
 are refused by `tools/call`.
 
+Any single tool can be turned off on the **Tools** tab of the plugin settings
+(**Turn this tool off**). A tool that is off is not listed to any client and
+cannot be called, whatever the user's permissions and the token's scopes. Tools
+are on unless turned off, so a tool added by an upgrade or by another plugin
+works without a visit to the settings page.
+
 For OAuth2 callers, `tools/list` reflects Redmine role permissions rather than
 the current token's narrower scopes. A role-permitted tool can therefore be
 discovered before scope elevation, but `tools/call` still enforces the current

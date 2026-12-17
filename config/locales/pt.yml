@@ -49,5 +49,8 @@ pt:
       tool_description: Descricao
       parameter_required: obrigatorio
       edited: alterado
+      tool_off: desligada
+      tool_disabled: Desligar esta ferramenta
+      tool_disabled_hint: "Uma ferramenta desligada nao e listada a nenhum cliente e nao pode ser chamada, quaisquer que sejam as permissoes do utilizador e os ambitos do token."
       registered_by: "do plugin %{plugin}"
       restore_defaults: Repor textos por omissao

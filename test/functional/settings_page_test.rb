@@ -17,6 +17,17 @@ class SettingsPageTest < Redmine::ControllerTest
     Setting.clear_cache
   end
 
+  def test_tools_tab_has_an_off_switch_per_tool_and_shows_what_is_off
+    Setting.plugin_redmine_mcp = { 'enabled' => '1', 'disabled_tools' => %w[delete_time_entry] }
+    get :plugin, params: { id: 'redmine_mcp' }
+
+    assert_response :success
+    assert_select 'input[type=hidden][name=?][value=""]', 'settings[disabled_tools][]', 1
+    assert_select 'input#settings_disabled_tools_delete_time_entry[checked]', 1
+    assert_select 'input#settings_disabled_tools_create_issue', 1
+    assert_select 'input#settings_disabled_tools_create_issue[checked]', 0
+  end
+
   # Saving the page stores what it shows, so it must show the mode in force.
   def test_read_only_checkbox_shows_the_effective_mode
     { {} => true, { 'read_only' => '1' } => true, { 'read_only' => '0' } => false }.each do |stored, checked|
