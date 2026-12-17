@@ -235,6 +235,20 @@ tools (`list_projects`, `search_issues`, `list_wiki_pages`, `list_users`, and `l
 support `limit` and `offset`, report pagination metadata, and cap each page at
 the configured maximum (100 by default, with an absolute maximum of 1000).
 
+## Editing part of a text
+
+`update_issue` takes `description_edits` and `create_wiki_page` takes
+`text_edits`, each a list of `{find, replace, replace_all?}`. They change part of
+a long description or page without sending the whole text back. An edit applies
+only where `find` occurs exactly once in the stored text, or everywhere with
+`replace_all`; otherwise the call fails and nothing is saved, which also catches
+a text that changed since it was read. A line break in `find` matches the stored
+text whether that uses LF or CRLF.
+
+`create_wiki_page` also takes `expected_version`, the `version` that
+`get_wiki_page` returned. If the page has moved on, the call is refused and the
+client is told to read the page again.
+
 ## Attaching files
 
 Attaching a file to an issue or a wiki page takes two steps, as in Redmine's REST API. First,

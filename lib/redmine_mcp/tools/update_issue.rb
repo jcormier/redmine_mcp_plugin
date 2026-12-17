@@ -17,6 +17,7 @@ module RedmineMcp
           'subject' => { 'type' => 'string', 'description' => 'New issue subject.' },
           'description' => { 'type' => 'string', 'description' => 'New issue description, in the issue\'s text_formatting ' \
                                                                        '(see get_issue).' },
+          'description_edits' => TextEdits::SCHEMA,
           'tracker' => { 'type' => 'string', 'description' => 'Tracker name.' },
           'priority' => { 'type' => 'string', 'description' => 'Priority name.' },
           'status' => { 'type' => 'string', 'description' => 'Target status name.' },
@@ -66,7 +67,12 @@ module RedmineMcp
         end
 
         if arguments.key?('description')
+          raise ToolError, 'Give description or description_edits, not both' if arguments.key?('description_edits')
+
           attributes['description'] = arguments['description'].to_s
+        elsif arguments.key?('description_edits')
+          attributes['description'] =
+            TextEdits.apply(issue.description, arguments['description_edits'], what: 'description')
         end
 
         if arguments.key?('tracker')

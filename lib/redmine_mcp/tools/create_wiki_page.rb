@@ -11,7 +11,8 @@ module RedmineMcp
     class CreateWikiPage < Base
       tool_name 'create_wiki_page'
       title 'Create or update wiki page'
-      description 'Create a wiki page, replace the text of an existing one, or attach files to one. ' \
+      description 'Create a wiki page, replace or edit the text of an existing one, or attach files to one. ' \
+                  'For a small change to a long page use text_edits. ' \
                   'Attaching files without text leaves the page text and its history as they are.'
       permission :edit_wiki_pages
       write true
@@ -26,6 +27,10 @@ module RedmineMcp
                       'description' => 'Full page text, replacing any existing text, in the wiki\'s ' \
                                        'text_formatting (see get_project or get_wiki_page). Required for a new page; ' \
                                        'omit it to only attach files to an existing page.' },
+          'text_edits' => TextEdits::SCHEMA,
+          'expected_version' => { 'type' => 'integer', 'minimum' => 1,
+                                  'description' => 'The page version you read (version from get_wiki_page). ' \
+                                                   'The call is refused if the page has changed since.' },
           'comments' => { 'type' => 'string', 'description' => 'Optional edit comment.' },
           'uploads' => Uploads::SCHEMA
         },
@@ -65,12 +70,13 @@ module RedmineMcp
         raise ToolError, 'You do not have permission to do that' unless page.editable_by?(user)
 
         was_new = page.new_record?
-        text    = arguments['text']
+        check_version!(page, arguments['expected_version'], title)
+        text    = edited_text(page, arguments, title)
         uploads = Array(arguments['uploads'])
         if was_new && text.nil?
           raise ToolError, "Wiki page #{title.inspect} does not exist yet; text is required to create it"
         end
-        raise ToolError, 'Give text, uploads, or both' if text.nil? && uploads.empty?
+        raise ToolError, 'Give text, text_edits or uploads' if text.nil? && uploads.empty?
 
         # Core's wiki#add_attachment needs no more than this tool already
         # checked: edit_wiki_pages and WikiPage#editable_by?.
@@ -86,6 +92,32 @@ module RedmineMcp
           updated_on: iso(page.updated_on),
           attachments: (Uploads.summarize(attached) if attached.any?)
         }.compact
+      end
+
+      # Wiki content has optimistic locking in core, but only within one request;
+      # this is the check across a read and a later write.
+      def check_version!(page, expected, title)
+        return if expected.nil?
+
+        current = page.content&.version
+        return if current == expected.to_i
+
+        raise ToolError, "Wiki page #{title.inspect} does not exist, so it has no version #{expected}" if current.nil?
+
+        raise ToolError, "Wiki page #{title.inspect} is at version #{current}, not #{expected}: it changed since " \
+                         'you read it. Read it again with get_wiki_page and redo the change'
+      end
+
+      # The full new text, from text or from text_edits on the current text; nil
+      # when the call changes no text.
+      def edited_text(page, arguments, title)
+        return arguments['text'] unless arguments.key?('text_edits')
+        raise ToolError, 'Give text or text_edits, not both' unless arguments['text'].nil?
+        if page.new_record?
+          raise ToolError, "Wiki page #{title.inspect} does not exist yet; text_edits needs an existing page"
+        end
+
+        TextEdits.apply(page.content&.text, arguments['text_edits'], what: 'text')
       end
 
       # Saving the page attaches the queued uploads through core's after_save.

@@ -137,7 +137,85 @@ class RedmineMcpAttachmentUploadToolsTest < ActiveSupport::TestCase
 
     result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation')
     assert result[:isError]
-    assert_match(/Give text, uploads, or both/, text(result))
+    assert_match(/Give text, text_edits or uploads/, text(result))
+  end
+
+  def test_create_wiki_page_text_edits_change_part_of_a_page_and_add_a_version
+    page = Project.find(1).wiki.find_page('CookBook_documentation')
+    version = page.content.version
+    page.content.update_columns(text: "h1. CookBook documentation\r\n\r\nSome updated [[documentation]] here")
+
+    result = call(@jsmith, 'create_wiki_page',
+                  'project' => 'ecookbook', 'title' => 'CookBook_documentation', 'expected_version' => version,
+                  'text_edits' => [{ 'find' => "documentation\n\nSome updated", 'replace' => "documentation\n\nNew" }])
+
+    assert_not result[:isError], result.inspect
+    assert_equal "h1. CookBook documentation\r\n\r\nNew [[documentation]] here", page.reload.content.text
+    assert_equal version + 1, page.content.version
+    assert_equal version + 1, result[:structuredContent][:version]
+  end
+
+  def test_create_wiki_page_refuses_a_stale_expected_version_and_changes_nothing
+    page = Project.find(1).wiki.find_page('CookBook_documentation')
+    version = page.content.version
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'text' => 'Overwrite', 'expected_version' => version - 1,
+                                               'uploads' => [{ 'token' => upload(@jsmith) }])
+
+    assert result[:isError]
+    assert_match(/is at version #{version}, not #{version - 1}/, text(result))
+    assert_equal version, page.reload.content.version
+    assert_not_includes page.attachments.map(&:filename), 'notes.txt'
+  end
+
+  def test_create_wiki_page_text_edits_need_an_existing_page_a_match_and_no_text
+    edits = [{ 'find' => 'no such text', 'replace' => 'x' }]
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'MCP_no_such_page',
+                                               'text_edits' => edits)
+    assert_match(/text_edits needs an existing page/, text(result))
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'text_edits' => edits)
+    assert result[:isError]
+    assert_match(/does not occur/, text(result))
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation',
+                                               'text' => 'x', 'text_edits' => edits)
+    assert_match(/not both/, text(result))
+
+    result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'MCP_no_such_page',
+                                               'text' => 'x', 'expected_version' => 1)
+    assert_match(/does not exist/, text(result))
+    assert_nil Project.find(1).wiki.find_page('MCP_no_such_page')
+  end
+
+  def test_update_issue_description_edits_change_part_of_the_description_and_journal_it
+    issue = Issue.find(1)
+    issue.update_column(:description, "Unable to print recipes\r\nSecond line")
+
+    result = call(@jsmith, 'update_issue', 'id' => 1,
+                                           'description_edits' => [{ 'find' => 'print', 'replace' => 'export' }])
+
+    assert_not result[:isError], result.inspect
+    assert_equal "Unable to export recipes\r\nSecond line", issue.reload.description
+    assert(issue.journals.order(:id).last.details.any? { |detail| detail.prop_key == 'description' })
+  end
+
+  def test_update_issue_description_edits_that_do_not_match_change_nothing
+    before = Issue.find(1).description
+
+    result = call(@jsmith, 'update_issue', 'id' => 1, 'subject' => 'Should not land',
+                                           'description_edits' => [{ 'find' => 'no such text', 'replace' => 'x' }])
+    assert result[:isError]
+    assert_match(/description edit 1: the find text does not occur/, text(result))
+
+    result = call(@jsmith, 'update_issue', 'id' => 1, 'description' => 'x',
+                                           'description_edits' => [{ 'find' => 'a', 'replace' => 'b' }])
+    assert_match(/not both/, text(result))
+    assert_equal before, Issue.find(1).description
+    assert_not_equal 'Should not land', Issue.find(1).subject
   end
 
   def test_create_wiki_page_with_a_bad_token_changes_nothing
