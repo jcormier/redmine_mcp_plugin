@@ -6,7 +6,7 @@ module RedmineMcp
       tool_name 'whoami'
       title 'Current user'
       description 'Return the Redmine user this MCP connection is authenticated as, ' \
-                  'and the OAuth2 scopes limiting it if any.'
+                  'with the user custom fields it may see on itself, and the OAuth2 scopes limiting it if any.'
       input_schema('type' => 'object', 'additionalProperties' => false)
 
       private
@@ -19,6 +19,7 @@ module RedmineMcp
           lastname: user.lastname,
           mail: user.mail,
           admin: user.admin?,
+          custom_fields: UserCustomFields.values(user, user),
           authorized_by_oauth: user.authorized_by_oauth?,
           # nil rather than [] when not an OAuth session, so a client can tell
           # "no scope restrictions" apart from "a token granting nothing".

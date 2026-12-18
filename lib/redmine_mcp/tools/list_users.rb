@@ -6,11 +6,17 @@ module RedmineMcp
       tool_name 'list_users'
       title 'List users'
       description 'Search the users visible to the authenticated user, by name or login. ' \
-                  'A login is returned only where this Redmine lets the authenticated user see it.'
+                  'A login is returned only where this Redmine lets the authenticated user see it. ' \
+                  'User custom fields can be returned and filtered on; only the fields this Redmine ' \
+                  'shows the authenticated user are used.'
       input_schema(
         'type' => 'object',
         'properties' => {
           'name' => { 'type' => 'string', 'description' => 'Case-insensitive substring of login, first or last name.' },
+          'custom_fields' => UserCustomFields::FILTER_SCHEMA,
+          'include_custom_fields' => { 'type' => 'boolean',
+                                       'description' => 'Also return each user\'s custom fields, including ' \
+                                                        'the ones not filled in. Defaults to false.' },
           'offset' => { 'type' => 'integer', 'minimum' => 0,
                         'description' => 'Rows to skip, for paging past the server cap. Defaults to 0.' },
           'limit' => { 'type' => 'integer', 'minimum' => 1 }
@@ -33,12 +39,17 @@ module RedmineMcp
           )
         end
 
+        scope = UserCustomFields.filter(scope, arguments['custom_fields'], user)
+        with_fields = arguments['include_custom_fields'] == true
+
         limit  = limit_for(arguments)
         offset = offset_for(arguments)
         rows   = scope.order(:lastname, :firstname, :id).offset(offset).limit(limit).map do |principal|
           row = { id: principal.id }
           row[:login] = principal.login if UserDetails.login_visible?(principal, user)
-          row.merge(name: principal.name)
+          row[:name] = principal.name
+          row[:custom_fields] = UserCustomFields.values(principal, user) if with_fields
+          row
         end
         paged(total: scope.count, offset: offset, key: :users, rows: rows)
       end
