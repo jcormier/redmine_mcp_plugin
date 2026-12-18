@@ -3,9 +3,10 @@
 module RedmineMcp
   module Tools
     # Copies an issue the way core's "Copy" link does: Issue#copy_from carries
-    # the fields, custom fields, attachments and watchers over, resets the
-    # status to the tracker default, and after the save links the copy to its
-    # source and copies the visible subtasks.
+    # the fields, custom fields and watchers over, resets the status to the
+    # tracker default, and after the save links the copy to its source and
+    # copies the visible subtasks. Unlike core's form, attached files are
+    # copied only on request.
     class CopyIssue < Base
       include IssueAttributes
 
@@ -13,8 +14,9 @@ module RedmineMcp
       title 'Copy issue'
       description 'Copy an issue, into the same project or another one. The copy keeps the fields, custom ' \
                   'fields and watchers of the original, starts in the default status with you as its ' \
-                  'author, and is linked to the original with a "copied to" relation. Change anything ' \
-                  'else on the copy with update_issue.'
+                  'author, and is linked to the original with a "copied to" relation. Attached files are ' \
+                  'not copied unless copy_attachments is set. Change anything else on the copy with ' \
+                  'update_issue.'
       permission :copy_issues
       write true
       input_schema(
@@ -25,7 +27,8 @@ module RedmineMcp
                          'description' => 'Project the copy goes into (identifier or numeric id). Defaults ' \
                                           'to the project of the original.' },
           'subject' => { 'type' => 'string', 'description' => 'Subject of the copy. Defaults to the original\'s.' },
-          'copy_attachments' => { 'type' => 'boolean', 'description' => 'Copy the attached files. Defaults to true.' },
+          'copy_attachments' => { 'type' => 'boolean',
+                                  'description' => 'Also copy the attached files. Defaults to false.' },
           'copy_subtasks' => { 'type' => 'boolean',
                                'description' => 'Also copy the subtasks you can see, at every depth. ' \
                                                 'Defaults to false.' },
@@ -67,7 +70,7 @@ module RedmineMcp
         # Lets core journal the new relation on the original.
         copy.init_journal(user)
         copy.copy_from(source,
-                       attachments: arguments['copy_attachments'] != false,
+                       attachments: arguments['copy_attachments'] == true,
                        subtasks: arguments['copy_subtasks'] == true,
                        watchers: user.allowed_to?(:add_issue_watchers, project),
                        link: link?(arguments['link']))

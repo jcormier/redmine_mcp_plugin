@@ -709,6 +709,19 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     end
   end
 
+  def test_copy_issue_copies_attachments_only_on_request
+    assert_operator Issue.find(3).attachments.count, :>, 0
+
+    plain = succeed('copy_issue', { 'id' => 3 })
+    assert_equal 0, plain['attachments_count']
+    assert_empty Issue.find(plain['id']).attachments
+
+    with_files = succeed('copy_issue', { 'id' => 3, 'copy_attachments' => true })
+    assert_equal Issue.find(3).attachments.count, with_files['attachments_count']
+    assert_equal Issue.find(3).attachments.map(&:filename).sort,
+                 Issue.find(with_files['id']).attachments.map(&:filename).sort
+  end
+
   def test_copy_issue_into_another_project_with_a_new_subject_and_no_link
     with_settings link_copied_issue: 'ask', cross_project_issue_relations: '1' do
       copy = succeed('copy_issue', { 'id' => 1, 'project' => 'onlinestore', 'subject' => 'Copied over',

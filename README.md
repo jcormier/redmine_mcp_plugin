@@ -185,7 +185,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Users | `list_users` | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them |
 | Issue custom fields | `list_issue_custom_fields` (pass `project` for a new issue, or `issue_id` for an existing one) | `add_issues`; `edit_issues` for an existing issue |
 | Create an issue | `create_issue` (optional `custom_fields`, by id or name; see `list_issue_custom_fields`) | `add_issues`; `watchers` also require `add_issue_watchers`; read-only mode must be disabled |
-| Copy an issue | `copy_issue` (same or another project; optional `copy_subtasks`, `copy_attachments`, `link`) | `copy_issues` on the original's project and `add_issues` on the target; the copy starts in the default status; read-only mode must be disabled |
+| Copy an issue | `copy_issue` (same or another project; attached files and subtasks only on request with `copy_attachments`, `copy_subtasks`; optional `link`) | `copy_issues` on the original's project and `add_issues` on the target; the copy starts in the default status; read-only mode must be disabled |
 | Update an issue | `update_issue` (optional `custom_fields`, as on `create_issue`) | `edit_issues`; notes also require `add_issue_notes`, private notes `set_notes_private`; read-only mode must be disabled |
 | Issue relations | `add_issue_relation`, `remove_issue_relation` | `manage_issue_relations`; read-only mode must be disabled; removal is marked destructive |
 | Add a watcher | `add_issue_watcher` | `add_issue_watchers`; the watcher must be able to see the issue; read-only mode must be disabled |
