@@ -15,6 +15,21 @@ module RedmineMcp
       rule.nil? || rule.details_visible?(target, viewer)
     end
 
+    # Custom fields of a user are details in the same sense: where the plugin
+    # hides a login, MCP hides that user's custom field values too, though the
+    # plugin itself leaves them on the profile page.
+    def self.custom_fields_visible?(target, viewer)
+      login_visible?(target, viewer)
+    end
+
+    # Whether +viewer+ may see every user's details, and so may search on them.
+    def self.sees_everyones?(viewer)
+      rule = policy
+      return true if rule.nil?
+
+      rule.respond_to?(:sees_all_details?) ? rule.sees_all_details?(viewer) : viewer.admin?
+    end
+
     # The installed visibility plugin, or nil when there is none.
     def self.policy
       return nil unless defined?(::RedminePluginUserVisibility)

@@ -18,6 +18,9 @@ class UserToolsTest < Redmine::ControllerTest
     Setting.plugin_redmine_mcp = RedmineMcp::Settings::DEFAULTS.merge('enabled' => '1')
     Setting.clear_cache
     User.current = nil
+    # The container has redmine_plugin_user_visibility; most tests are about
+    # core's rule alone.
+    RedmineMcp::UserDetails.stubs(:policy).returns(nil)
     set_field(2, '555-0102')
     set_field(3, '555-0103')
     set_field(4, '')
@@ -92,7 +95,45 @@ class UserToolsTest < Redmine::ControllerTest
     assert_empty(structured['custom_fields'].select { |field| field['id'] == FIELD })
   end
 
+  # --- with redmine_plugin_user_visibility -----------------------------------
+
+  def test_the_visibility_plugin_limits_other_users_fields_to_staff
+    RedmineMcp::UserDetails.stubs(:policy).returns(staff_only_plugin)
+
+    call('list_users', { 'include_custom_fields' => true })
+    assert_includes row_for(2)['custom_fields'], { 'id' => FIELD, 'name' => 'Phone number', 'value' => '555-0102' }
+    others = structured['users'].reject { |row| row['id'] == 2 }
+    assert others.any?
+    assert(others.none? { |row| row.key?('custom_fields') })
+
+    call('list_users', { 'include_custom_fields' => true }, as: ADMIN)
+    assert_includes row_for(3)['custom_fields'], { 'id' => FIELD, 'name' => 'Phone number', 'value' => '555-0103' }
+  end
+
+  def test_the_visibility_plugin_keeps_a_filter_from_finding_other_users
+    RedmineMcp::UserDetails.stubs(:policy).returns(staff_only_plugin)
+
+    assert_empty ids({ 'custom_fields' => [{ 'id' => FIELD, 'value' => '555-0103' }] })
+    assert_equal [2], ids({ 'custom_fields' => [{ 'id' => FIELD, 'value' => %w[555-0102 555-0103] }] })
+    assert_equal [3], ids({ 'custom_fields' => [{ 'id' => FIELD, 'value' => '555-0103' }] }, as: ADMIN)
+  end
+
+  def test_whoami_keeps_the_callers_own_fields_under_the_visibility_plugin
+    RedmineMcp::UserDetails.stubs(:policy).returns(staff_only_plugin)
+
+    call('whoami', {})
+    assert_includes structured['custom_fields'], { 'id' => FIELD, 'name' => 'Phone number', 'value' => '555-0102' }
+  end
+
   private
+
+  # redmine_plugin_user_visibility with no staff group set.
+  def staff_only_plugin
+    Module.new do
+      def self.details_visible?(target, viewer) = viewer == target || sees_all_details?(viewer)
+      def self.sees_all_details?(viewer) = viewer.admin?
+    end
+  end
 
   def set_field(user_id, value)
     CustomValue.where(customized_type: 'Principal', customized_id: user_id, custom_field_id: FIELD).delete_all

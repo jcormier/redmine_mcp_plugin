@@ -8,7 +8,8 @@ module RedmineMcp
       description 'Search the users visible to the authenticated user, by name or login. ' \
                   'A login is returned only where this Redmine lets the authenticated user see it. ' \
                   'User custom fields can be returned and filtered on; only the fields this Redmine ' \
-                  'shows the authenticated user are used.'
+                  'shows the authenticated user are used, and a user whose details it hides comes ' \
+                  'back without custom_fields.'
       input_schema(
         'type' => 'object',
         'properties' => {
@@ -48,7 +49,8 @@ module RedmineMcp
           row = { id: principal.id }
           row[:login] = principal.login if UserDetails.login_visible?(principal, user)
           row[:name] = principal.name
-          row[:custom_fields] = UserCustomFields.values(principal, user) if with_fields
+          fields = UserCustomFields.values(principal, user) if with_fields
+          row[:custom_fields] = fields unless fields.nil?
           row
         end
         paged(total: scope.count, offset: offset, key: :users, rows: rows)
