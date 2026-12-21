@@ -180,7 +180,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Versions | `list_versions` | `view_issues`; time totals also require `view_time_entries` |
 | Groups | `get_group` | Filtered by Redmine principal visibility |
 | Search everything | `search` (issues, wiki pages, news, documents, changesets, forum messages, projects) | `view_project`, plus the view permission of each kind of content; a kind the caller may not view is left out and `searched_types` says which were searched |
-| Wiki pages | `list_wiki_pages`, `get_wiki_page` | `view_wiki_pages` |
+| Wiki pages | `list_wiki_pages`, `get_wiki_page` (optional `version` for an earlier version of the text) | `view_wiki_pages`; `view_wiki_edits` for `version` |
 | Metadata | `list_enumerations` | None |
 | Users | `list_users` (optional `include_custom_fields`, and a `custom_fields` filter by field id or name) | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them; a user custom field is used only where Redmine shows it to the caller (marked visible, or the caller is an administrator), and where that plugin is installed another user's custom fields go only to the viewers it shows logins to |
 | Issue custom fields | `list_issue_custom_fields` (pass `project` for a new issue, or `issue_id` for an existing one) | `add_issues`; `edit_issues` for an existing issue |
@@ -195,7 +195,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
 | Edit or delete own time | `update_time_entry`, `delete_time_entry` | `edit_own_time_entries` or `edit_time_entries`; read-only mode must be disabled; deletion is marked destructive |
 | Create a version | `create_version` | `manage_versions`; `hierarchy` and `tree` sharing require it on the root project, `system` sharing requires an administrator; read-only mode must be disabled |
-| Create a wiki page | `create_wiki_page` | `edit_wiki_pages`; read-only mode must be disabled |
+| Create a wiki page | `create_wiki_page` (optional `parent`: the page it goes under, or `none`) | `edit_wiki_pages`; `rename_wiki_pages` to move a page that already exists; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |
 
 Issue creation and updates accept status, category, target version, parent issue,

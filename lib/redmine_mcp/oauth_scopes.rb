@@ -28,10 +28,12 @@ module RedmineMcp
     # primary scopes: `manage_subtasks` gates parent_issue_id on create_issue and
     # update_issue, `set_notes_private` gates private notes on add_issue_note and
     # update_issue, and the two private-issue permissions gate is_private on
-    # create_issue and update_issue. The last two are not in the default
-    # selection: a client is challenged for one when it first needs it.
+    # create_issue and update_issue, and `rename_wiki_pages` gates parent on
+    # create_wiki_page for a page that exists. The last three are not in the
+    # default selection.
     ADDITIONAL_WRITE_SCOPES = %w[manage_subtasks set_notes_private
-                                 set_issues_private set_own_issues_private].freeze
+                                 set_issues_private set_own_issues_private
+                                 rename_wiki_pages].freeze
 
     NEVER_OFFERED = %w[admin edit_time_entries].freeze
 
@@ -50,9 +52,11 @@ module RedmineMcp
 
     # Core read permissions outside the bootstrap. They matter for two things:
     # reading an attachment on a document, a project or version file, a forum
-    # message or a news item, and finding documents, messages, news and
-    # changesets with the search tool.
-    OPTIONAL_READ_SCOPES = %w[view_documents view_files view_messages view_news view_changesets].freeze
+    # message or a news item, finding documents, messages, news and
+    # changesets with the search tool, and reading an old version of a wiki
+    # page.
+    OPTIONAL_READ_SCOPES = %w[view_documents view_files view_messages view_news view_changesets
+                              view_wiki_edits].freeze
 
     # Read scopes outside the bootstrap: the core ones above and those
     # of optional host plugins. They are selected like the write scopes, not

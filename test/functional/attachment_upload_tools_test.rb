@@ -137,7 +137,7 @@ class RedmineMcpAttachmentUploadToolsTest < ActiveSupport::TestCase
 
     result = call(@jsmith, 'create_wiki_page', 'project' => 'ecookbook', 'title' => 'CookBook_documentation')
     assert result[:isError]
-    assert_match(/Give text, text_edits or uploads/, text(result))
+    assert_match(/Give text, text_edits, uploads or parent/, text(result))
   end
 
   def test_create_wiki_page_text_edits_change_part_of_a_page_and_add_a_version

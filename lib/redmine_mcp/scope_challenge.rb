@@ -32,6 +32,8 @@ module RedmineMcp
       view_news: :read,
       # Gates only changeset (commit message) results of the search tool.
       view_changesets: :read,
+      # Gates only an old version of a wiki page (get_wiki_page version).
+      view_wiki_edits: :read,
 
       admin: :write,
       add_issues: :write,
@@ -49,6 +51,8 @@ module RedmineMcp
       set_own_issues_private: :write,
       manage_versions: :write,
       edit_wiki_pages: :write,
+      # Gates only moving an existing wiki page under another parent.
+      rename_wiki_pages: :write,
       edit_checklists: :write,
       done_checklists: :write
     }.freeze

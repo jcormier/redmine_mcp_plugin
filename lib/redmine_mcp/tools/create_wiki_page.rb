@@ -12,7 +12,7 @@ module RedmineMcp
       tool_name 'create_wiki_page'
       title 'Create or update wiki page'
       description 'Create a wiki page, replace or edit the text of an existing one, or attach files to one. ' \
-                  'For a small change to a long page use text_edits. ' \
+                  'For a small change to a long page use text_edits. parent puts the page under another one. ' \
                   'Attaching files without text leaves the page text and its history as they are.'
       permission :edit_wiki_pages
       write true
@@ -32,6 +32,10 @@ module RedmineMcp
                                   'description' => 'The page version you read (version from get_wiki_page). ' \
                                                    'The call is refused if the page has changed since.' },
           'comments' => { 'type' => 'string', 'description' => 'Optional edit comment.' },
+          'parent' => { 'type' => 'string',
+                        'description' => 'Title of the page this one goes under, in the same wiki, or "none" ' \
+                                         'for the top level. Moving a page that already exists needs ' \
+                                         'permission to rename wiki pages.' },
           'uploads' => Uploads::SCHEMA
         },
         'required' => %w[project title],
@@ -76,22 +80,61 @@ module RedmineMcp
         if was_new && text.nil?
           raise ToolError, "Wiki page #{title.inspect} does not exist yet; text is required to create it"
         end
-        raise ToolError, 'Give text, text_edits or uploads' if text.nil? && uploads.empty?
+        moved = set_parent!(page, wiki, arguments)
+        raise ToolError, 'Give text, text_edits, uploads or parent' if text.nil? && uploads.empty? && !moved
 
         # Core's wiki#add_attachment needs no more than this tool already
         # checked: edit_wiki_pages and WikiPage#editable_by?.
         attached = Uploads.queue!(page, user, uploads)
-        text.nil? ? page.attach_saved_attachments : save_text!(page, text, arguments['comments'])
+        text.nil? ? save_without_text!(page) : save_text!(page, text, arguments['comments'])
 
         {
           title: page.title,
           url: wiki_page_url(project, page),
           project_identifier: project.identifier,
+          parent: page.parent&.title,
           version: page.content&.version,
           created: was_new,
           updated_on: iso(page.updated_on),
           attachments: (Uploads.summarize(attached) if attached.any?)
         }.compact
+      end
+
+      # Sets the parent named in the call. True when that changes anything.
+      # Core lets edit_wiki_pages place a new page, and asks rename_wiki_pages
+      # to move one that exists (WikiPage's safe attribute parent_id).
+      def set_parent!(page, wiki, arguments)
+        return false unless arguments.key?('parent')
+
+        name = arguments['parent'].to_s.strip
+        raise ToolError, 'parent must not be empty; pass "none" for the top level' if name.empty?
+
+        parent = name.casecmp?('none') ? nil : parent_page(wiki, name)
+        return false if page.parent_id == parent&.id
+
+        unless page.new_record? || user.allowed_to?(:rename_wiki_pages, page.project)
+          raise ToolError, 'Moving an existing wiki page needs the rename_wiki_pages permission, ' \
+                           'which you or this connection do not have'
+        end
+        page.parent = parent
+        true
+      end
+
+      def parent_page(wiki, name)
+        parent = wiki.find_page(name, with_redirect: false)
+        return parent if parent&.visible?(user)
+
+        raise ToolError, "No wiki page titled #{name.inspect} in this wiki to use as parent"
+      end
+
+      # Attaches the queued uploads and stores a changed parent, leaving the
+      # text and its history alone.
+      def save_without_text!(page)
+        if page.changed? && !page.save
+          raise ToolError, "Could not save wiki page: #{page.errors.full_messages.join('; ')}"
+        end
+
+        page.attach_saved_attachments
       end
 
       # Wiki content has optimistic locking in core, but only within one request;
