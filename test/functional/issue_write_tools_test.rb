@@ -426,6 +426,31 @@ class IssueWriteToolsTest < Redmine::ControllerTest
     assert_equal DEVELOPER, Issue.find(1).assigned_to_id
   end
 
+  def test_assignee_is_found_by_email_where_the_caller_may_see_it
+    RedmineMcp::UserDetails.stubs(:policy).returns(nil)
+    mail = User.find(DEVELOPER).mail
+
+    succeed('update_issue', { 'id' => 1, 'assigned_to' => mail })
+    assert_equal DEVELOPER, Issue.find(1).assigned_to_id
+  end
+
+  # With redmine_plugin_user_visibility, an email must not be confirmable by
+  # trying to assign to it. Login and name still work.
+  def test_assignee_is_not_found_by_an_email_the_caller_may_not_see
+    plugin = Module.new { def self.details_visible?(target, viewer) = viewer.admin? || target == viewer }
+    RedmineMcp::UserDetails.stubs(:policy).returns(plugin)
+    developer = User.find(DEVELOPER)
+    Issue.find(1).update_column(:assigned_to_id, nil)
+
+    refuse(/not an assignable user or group/, 'update_issue', { 'id' => 1, 'assigned_to' => developer.mail })
+    assert_nil Issue.find(1).assigned_to_id
+
+    succeed('update_issue', { 'id' => 1, 'assigned_to' => User.find(MANAGER).mail })
+    assert_equal MANAGER, Issue.find(1).assigned_to_id
+    succeed('update_issue', { 'id' => 1, 'assigned_to' => developer.login })
+    assert_equal DEVELOPER, Issue.find(1).assigned_to_id
+  end
+
   def test_create_issue_applies_the_default_start_date_setting
     create = { 'project' => 'ecookbook', 'tracker' => 'Bug', 'subject' => 'x' }
     today = User.find(MANAGER).today

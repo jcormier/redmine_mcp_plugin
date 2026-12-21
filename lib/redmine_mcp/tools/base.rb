@@ -384,8 +384,19 @@ module RedmineMcp
         }
       end
 
+      # Core matches on login, email, then name. An email address is honoured
+      # only for a caller who may see it (UserDetails): otherwise naming one
+      # would confirm whose it is.
       def find_assignable(project, value)
-        Principal.detect_by_keyword(project.assignable_users, value)
+        match = Principal.detect_by_keyword(project.assignable_users, value)
+        return match if match.nil? || !by_mail_only?(match, value.to_s)
+
+        UserDetails.login_visible?(match, user) ? match : nil
+      end
+
+      def by_mail_only?(principal, value)
+        principal.respond_to?(:mail) && value.casecmp?(principal.mail.to_s) &&
+          !value.casecmp?(principal.login.to_s) && !value.casecmp?(principal.name.to_s)
       end
 
       def fetch_project(identifier)
