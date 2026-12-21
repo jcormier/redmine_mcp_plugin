@@ -125,6 +125,59 @@ class UserToolsTest < Redmine::ControllerTest
     assert_includes structured['custom_fields'], { 'id' => FIELD, 'name' => 'Phone number', 'value' => '555-0102' }
   end
 
+  # --- list_project_members ------------------------------------------------
+
+  def test_project_members_are_listed_with_their_roles
+    call('list_project_members', { 'project' => 'ecookbook' })
+
+    # Core hides locked members from everyone but administrators.
+    assert_equal [2, 3], structured['members'].map { |row| row['id'] }.sort
+    assert_equal 2, structured['total_count']
+    call('list_project_members', { 'project' => 'ecookbook' }, as: ADMIN)
+    assert_equal Project.find(1).memberships.pluck(:user_id).sort, structured['members'].map { |row| row['id'] }.sort
+
+    call('list_project_members', { 'project' => 'ecookbook' })
+    manager = structured['members'].find { |row| row['id'] == 2 }
+    assert_equal 'User', manager['type']
+    assert_equal 'jsmith', manager['login']
+    assert_equal [{ 'name' => 'Manager', 'inherited' => false }], manager['roles']
+  end
+
+  def test_project_members_can_be_narrowed_to_a_role
+    call('list_project_members', { 'project' => 'ecookbook', 'role' => 'developer' })
+    assert_equal [3], structured['members'].map { |row| row['id'] }
+
+    call('list_project_members', { 'project' => 'ecookbook', 'role' => 'No such role' })
+    assert json_body['result']['isError']
+    assert_match(/No role named/, json_body['result']['content'].first['text'])
+  end
+
+  def test_project_members_show_a_role_inherited_from_a_group
+    group = Group.find(10)
+    Member.create!(project_id: 1, principal: group, role_ids: [3])
+
+    call('list_project_members', { 'project' => 'ecookbook' })
+    assert_equal 'Group', structured['members'].find { |row| row['id'] == 10 }['type']
+    inherited = structured['members'].find { |row| row['id'] == group.users.first.id }['roles']
+    assert_includes inherited, { 'name' => 'Reporter', 'inherited' => true }
+  end
+
+  def test_project_members_come_without_the_logins_the_visibility_plugin_hides
+    RedmineMcp::UserDetails.stubs(:policy).returns(staff_only_plugin)
+
+    call('list_project_members', { 'project' => 'ecookbook' })
+
+    assert_equal [2, 3], structured['members'].map { |row| row['id'] }.sort
+    assert_equal ['jsmith'], structured['members'].filter_map { |row| row['login'] }
+  end
+
+  def test_project_members_of_a_project_the_caller_cannot_see_are_refused
+    call('list_project_members', { 'project' => 'private-child' }, as: 7)
+
+    assert json_body['result']['isError']
+    assert_match(/No visible project/, json_body['result']['content'].first['text'])
+  end
+
   private
 
   # redmine_plugin_user_visibility with no staff group set.

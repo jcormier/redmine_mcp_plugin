@@ -31,6 +31,7 @@ module RedmineMcp
           Tools::ListVersions,
           Tools::ListUsers,
           Tools::GetGroup,
+          Tools::ListProjectMembers,
           Tools::ListIssueCustomFields,
           Tools::CreateIssue,
           Tools::UpdateIssue,
