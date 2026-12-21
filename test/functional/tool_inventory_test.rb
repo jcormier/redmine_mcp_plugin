@@ -234,6 +234,87 @@ class RedmineMcpToolInventoryTest < ActiveSupport::TestCase
     end
   end
 
+  # --- update_version -----------------------------------------------------------
+
+  def test_update_version_changes_only_the_fields_given
+    version = Version.find(3)
+    name = version.name
+
+    with_read_only_off do
+      row = content_as(User.find(2), 'update_version', 'id' => 3, 'status' => 'closed', 'due_date' => '2031-02-03',
+                                                       'description' => 'MCP edit')
+
+      assert_equal 'closed', row[:status]
+      assert_equal '2031-02-03', row[:due_date]
+      assert_equal name, version.reload.name
+      assert_equal 'MCP edit', version.description
+      assert version.closed?
+
+      row = content_as(User.find(2), 'update_version', 'id' => 3, 'status' => 'open', 'due_date' => 'none',
+                                                       'name' => 'MCP renamed')
+      assert_equal 'open', row[:status]
+      assert_not row.key?(:due_date)
+      assert_equal 'MCP renamed', version.reload.name
+      assert_nil version.due_date
+    end
+  end
+
+  def test_update_version_refuses_bad_input_and_changes_nothing
+    with_read_only_off do
+      { { 'id' => 3 } => /Give at least one of/,
+        { 'id' => 3, 'name' => ' ' } => /name must not be empty/,
+        { 'id' => 3, 'due_date' => 'soon' } => /due_date must be an ISO-8601 date/,
+        { 'id' => 999_999, 'name' => 'x' } => /No visible version/ }.each do |arguments, message|
+        result = call_as(User.find(2), 'update_version', arguments)[:result]
+        assert result[:isError], arguments.inspect
+        assert_match message, result[:content].first[:text]
+      end
+      assert_equal '2.0', Version.find(3).name
+    end
+  end
+
+  def test_update_version_needs_manage_versions_on_the_versions_own_project
+    with_read_only_off do
+      # Version 7 is shared system-wide from project 2: usable in ecookbook,
+      # where jsmith manages versions, but changed only from its own project.
+      own = Version.find(7).project
+      (User.find(2).roles_for_project(own) - User.find(2).roles_for_project(Project.find(1)))
+        .each { |role| role.remove_permission!(:manage_versions) }
+      if User.find(2).allowed_to?(:manage_versions, own)
+        Member.where(project_id: own.id, user_id: 2).destroy_all
+        own.update_column(:is_public, false)
+      end
+      assert User.find(2).allowed_to?(:manage_versions, Project.find(1))
+      result = call_as(User.find(2), 'update_version', 'id' => 7, 'name' => 'Mine now')[:result]
+      assert result[:isError]
+      assert_not_equal 'Mine now', Version.find(7).name
+
+      Role.find(1).remove_permission!(:manage_versions)
+      # With the permission gone from every role the tool is not offered at all.
+      result = call_as(User.find(2), 'update_version', 'id' => 3, 'name' => 'Mine now')[:result]
+      assert result.nil? || result[:isError]
+      assert_equal '2.0', Version.find(3).name
+    end
+  end
+
+  def test_update_version_applies_the_sharing_limits_of_create_version
+    with_read_only_off do
+      result = call_as(User.find(2), 'update_version', 'id' => 3, 'sharing' => 'system')[:result]
+      assert result[:isError]
+      assert_match(/may not share.*"system"/, result[:content].first[:text])
+      assert_equal 'none', Version.find(3).sharing
+
+      assert_equal 'system', content_as(User.find(1), 'update_version', 'id' => 3, 'sharing' => 'system')[:sharing]
+    end
+  end
+
+  def test_update_version_is_refused_in_read_only_mode
+    result = call_as(User.find(2), 'update_version', 'id' => 3, 'name' => 'x')[:result]
+
+    assert result.nil? || result[:isError]
+    assert_equal '2.0', Version.find(3).name
+  end
+
   def test_create_wiki_page_upserts_when_permitted
     with_read_only_off do
       result = call_as(User.find(1), 'create_wiki_page',

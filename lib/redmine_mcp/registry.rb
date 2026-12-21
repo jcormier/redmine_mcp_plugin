@@ -44,6 +44,7 @@ module RedmineMcp
           Tools::UploadAttachmentFromUrl,
           Tools::UploadAttachmentContent,
           Tools::CreateVersion,
+          Tools::UpdateVersion,
           Tools::CreateWikiPage,
           Tools::ListTimeEntries,
           Tools::CreateTimeEntry,

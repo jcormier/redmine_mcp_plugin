@@ -195,6 +195,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Time entries | `list_time_entries` | `view_time_entries`; includes filtered `total_hours` |
 | Log time | `create_time_entry` | `log_time`; logs as the caller; read-only mode must be disabled |
 | Edit or delete own time | `update_time_entry`, `delete_time_entry` | `edit_own_time_entries` or `edit_time_entries`; read-only mode must be disabled; deletion is marked destructive |
+| Change a version | `update_version` (name, description, target date, status, sharing, wiki page; no delete) | `manage_versions` on the version's own project; the same sharing limits as `create_version`; read-only mode must be disabled |
 | Create a version | `create_version` | `manage_versions`; `hierarchy` and `tree` sharing require it on the root project, `system` sharing requires an administrator; read-only mode must be disabled |
 | Create a wiki page | `create_wiki_page` (optional `parent`: the page it goes under, or `none`) | `edit_wiki_pages`; `rename_wiki_pages` to move a page that already exists; read-only mode must be disabled |
 | Upload a file | `create_attachment_upload`, `upload_attachment_content`, `upload_attachment_from_url` | Any permission that allows uploads in Redmine (for example `add_issues`, `edit_issues`, or `add_issue_notes`); read-only mode must be disabled; `upload_attachment_from_url` also requires the administrator setting |

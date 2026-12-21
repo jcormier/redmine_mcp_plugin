@@ -2,9 +2,11 @@
 
 module RedmineMcp
   module Tools
-    # Create-only: editing, closing, and destroying versions are deliberately
-    # not surfaced, so this stays non-destructive and non-idempotent.
+    # Non-destructive and non-idempotent. update_version changes a version;
+    # destroying one is deliberately not surfaced.
     class CreateVersion < Base
+      include VersionAttributes
+
       tool_name 'create_version'
       title 'Create version'
       description 'Create a new version (milestone) in a project.'
@@ -42,25 +44,7 @@ module RedmineMcp
         version.safe_attributes = attributes
         raise ToolError, "Could not create version: #{version.errors.full_messages.join('; ')}" unless version.save
 
-        {
-          id: version.id,
-          url: version_url(version),
-          name: version.name,
-          project_identifier: project.identifier,
-          status: version.status,
-          sharing: version.sharing,
-          due_date: version.due_date&.iso8601,
-          created_on: iso(version.created_on)
-        }
-      end
-
-      # Core applies this limit in VersionsController; the model accepts any value.
-      def authorize_sharing!(version, sharing)
-        allowed = version.allowed_sharings(user)
-        return if sharing.nil? || allowed.include?(sharing)
-
-        raise ToolError, "You may not share a version of this project with #{sharing.inspect}; " \
-                         "allowed values: #{allowed.join(', ')}"
+        version_row(version)
       end
 
       def version_attributes(arguments)
