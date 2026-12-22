@@ -527,6 +527,9 @@ Changes since then:
   need a write permission, such as `list_issue_custom_fields`, now get a scope
   challenge instead of a server error. Refused registrations and scope challenges
   are logged with their reason.
+- **Tool arguments are cut short in the log:** Redmine's request log records the
+  tool and, of each text argument, the first 20 characters and its length, so
+  issue text and uploaded file content do not fill `production.log`.
 - **OAuth scopes on every read:** `get_issue` notes and spent hours,
   `list_versions` totals, `get_group` members, and the `search_issues` filters for
   notes, note authors, watchers, field history, full text, and spent time follow the

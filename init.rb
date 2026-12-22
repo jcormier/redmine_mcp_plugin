@@ -38,6 +38,9 @@ end
 # hold a reference to this array.
 filters = Rails.application.config.filter_parameters
 filters << RedmineMcp::UploadTicket::PARAM.to_sym unless filters.include?(RedmineMcp::UploadTicket::PARAM.to_sym)
+# Rails logs a request's parameters before the controller runs, and a JSON-RPC
+# body is all parameters. Tool arguments carry the content, so cut them short.
+filters << RedmineMcp::RequestLog::FILTER unless filters.include?(RedmineMcp::RequestLog::FILTER)
 
 # Redmine evaluates this file inside a to_prepare block that is registered after
 # Deface's own, which clears all overrides; registering here therefore survives

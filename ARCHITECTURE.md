@@ -365,8 +365,9 @@ bounds the entire exchange, including DNS resolution, response headers, and
 redirects, even when individual reads keep making progress.
 
 Policy refusals name their reason. Connection-level failures return one uniform
-message, so the tool cannot be used to scan ports. The URL is never logged,
-because download links often embed a secret. Only links that work without the
+message, so the tool cannot be used to scan ports. The tool never logs the URL,
+and the request log holds only its first 20 characters, because download links
+often embed a secret. Only links that work without the
 user's own credentials can succeed, such as pre-signed download URLs.
 
 ### Error ownership
@@ -549,6 +550,17 @@ to tool results with `isError: true`. Unexpected exceptions propagate to the SDK
 which reports them through `McpServer` to the Redmine log while returning a
 sanitized internal-error response. Exception messages from Rails, Active Record,
 or the database must not cross that boundary.
+
+### Request content is cut short in the request log
+
+Rails logs a request's parameters before the controller runs, so before
+authentication, and a JSON-RPC body is all parameters. [`init.rb`](init.rb) adds
+[`RequestLog::FILTER`](lib/redmine_mcp/request_log.rb) to Rails' parameter
+filter. For a request to `McpController` it cuts every text value to its first
+20 characters and appends the full length, so issue and wiki text, files sent as
+base64 and download URLs do not reach the log whole. The method, the tool or
+prompt name and a `resources/read` URI are logged whole, and so are numbers and
+booleans such as record ids. Requests to the rest of Redmine are not changed.
 
 ## OAuth metadata and dynamic registration
 
