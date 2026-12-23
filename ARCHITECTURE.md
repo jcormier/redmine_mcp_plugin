@@ -226,9 +226,26 @@ returns one bounded page of attachment metadata (its own `attachments_offset`/
 `attachments_limit`, the latter clamped by the result cap) rather than an unbounded
 list. It surfaces the same URI per attachment as both metadata (`resource_uri`) and
 a `resource_link` content block, so a client with a resource-selection UI picks the
-bytes without the model restating the URI. Bytes never travel in a tool response, and the
+bytes without the model restating the URI. The
 credential-free `human_download_url` is only a manual browser fallback, never an
 advertised client-fetchable resource.
+
+A resource is selected by the client or its user, and some clients give the model
+no way to read one. [`get_attachment`](lib/redmine_mcp/tools/get_attachment.rb)
+is the model-driven path to the same files: it takes an attachment id and returns
+text as text (in parts, by `offset` and `limit` in characters), a PNG, JPEG, GIF
+or WebP image as an image content block, and for any other file only the metadata
+and the `human_download_url`. Base64 of an arbitrary file is never put in a tool
+result, because it costs context and a model cannot use it. Text and image are
+decided from the bytes, not the stored content type. The tool reads through
+`Resources.find_visible` and `Resources.too_large?`, so the visibility rule and
+the 5 MiB cap are the resource's own; an image is further capped at 3 MiB. It
+declares no permission, because the file's container decides it:
+`required_permissions` returns the container's view permission only for a token
+that lacks it while its user's roles alone show them the file
+(`Resources.step_up_permission`), and the controller's ordinary tool gate turns
+that into a read-tier step-up. Every other id reaches the tool body and gets one
+uniform "No visible attachment" error.
 
 [`McpServer.build`](lib/redmine_mcp/mcp_server.rb) mounts the template and
 installs a `resources/read` handler that runs after authentication, so every read
@@ -511,6 +528,13 @@ emitted only after authorization has already permitted disclosure. Active format
 (HTML, SVG) are never returned as interpretable text. The controller's OAuth
 step-up for this read challenges the request-level `:view_issues` scope only, so
 it never depends on, or reveals, a specific attachment.
+
+`get_attachment` applies the same rule on every call and answers an unknown id,
+a hidden file and an unattached upload with the same tool error. Its step-up
+names the container's scope, so it is issued only for a file the caller's roles
+already show them. Unlike the resource it returns HTML and SVG as text: there the
+text is a string inside the tool's JSON result, which a client hands to the model
+and does not interpret by media type.
 
 ### Uploads are bound to their author, and server downloads are policy-gated
 

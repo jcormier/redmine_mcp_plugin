@@ -26,6 +26,7 @@ module RedmineMcp
           Tools::Search,
           Tools::ListWikiPages,
           Tools::GetWikiPage,
+          Tools::GetAttachment,
           Tools::ListEnumerations,
           Tools::ListStatuses,
           Tools::ListVersions,

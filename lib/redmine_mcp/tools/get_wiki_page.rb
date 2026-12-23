@@ -5,8 +5,8 @@ module RedmineMcp
     class GetWikiPage < Base
       tool_name 'get_wiki_page'
       title 'Get wiki page'
-      description 'Fetch the text of one wiki page, with the metadata of its attached files. ' \
-                  'Pass version for the text as it was at an earlier version.'
+      description 'Fetch the text of one wiki page, with the metadata of its attached files (read one ' \
+                  'with get_attachment). Pass version for the text as it was at an earlier version.'
       permission :view_wiki_pages
       input_schema(
         'type' => 'object',

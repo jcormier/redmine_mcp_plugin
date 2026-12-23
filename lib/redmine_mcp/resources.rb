@@ -9,9 +9,12 @@ module RedmineMcp
   # (wiki page, document, project or version file, news item, forum message). The
   # client or user decides whether an attachment enters context: `get_issue`
   # surfaces attachment metadata and `resource_link` blocks, and the bytes are
-  # delivered here through `resources/read`. No attachment bytes are returned by a
-  # tool, and the `https://` download URL is a manual fallback, never advertised
-  # as a client-fetchable MCP resource.
+  # delivered here through `resources/read`. The `https://` download URL is a
+  # manual fallback, never advertised as a client-fetchable MCP resource.
+  #
+  # Tools::GetAttachment returns the same files to a model that asks, for clients
+  # that give the model no way to read a resource. It applies this module's
+  # visibility rule and size cap, and returns only text and images.
   #
   # Mirrors Tools' Registry and Prompts: exposure is an explicit surface, kept
   # out of the tool and prompt registries so a resource cannot be mistaken for
@@ -143,15 +146,39 @@ module RedmineMcp
           return role_can_read?(user) ? READ_PERMISSION : nil
         end
 
+        container_step_up(attachment_id, user) do |attachment|
+          role_sees?(attachment, user, oauth_scopes: oauth_scopes)
+        end
+      end
+
+      # The same decision for a tool call that names an attachment id. The token's
+      # scopes are not at hand there to be restored, so the role check runs on a
+      # fresh copy of the user, which carries no token narrowing.
+      def step_up_permission(attachment_id, user)
+        container_step_up(attachment_id, user) do |attachment|
+          role_user = User.find_by(id: user.id)
+          role_user.present? && attachment.visible?(role_user)
+        end
+      end
+
+      # The attachment with this id when it is attached to something +user+ may
+      # view (OAuth scopes included) and its file can be read; nil for every
+      # other id, an upload that is not attached yet included.
+      def find_visible(attachment_id, user)
         attachment = Attachment.find_by(id: attachment_id)
-        container = attachment&.container
-        return nil if container.nil?
+        return nil if attachment.nil? || attachment.container.nil?
 
-        permission = container.class.attachable_options[:view_permission]
-        return nil unless ScopeChallenge::SCOPE_TIERS.key?(permission)
-        return nil if user.allowed_to?(permission, container.project)
+        attachment if attachment.visible?(user) && attachment.readable?
+      end
 
-        role_sees?(attachment, user, oauth_scopes: oauth_scopes) ? permission : nil
+      # Whether the stored size or the file on disk passes MAX_READ_BYTES. Both
+      # are checked so a metadata/file mismatch cannot smuggle oversized content
+      # past the cap, and before any bytes are read.
+      def too_large?(attachment)
+        return true if attachment.filesize.to_i > MAX_READ_BYTES
+
+        path = attachment.diskfile
+        path.present? && File.exist?(path) && File.size(path) > MAX_READ_BYTES
       end
 
       # A plain https URL a user already authenticated to Redmine can open in a
@@ -178,6 +205,20 @@ module RedmineMcp
         end
       end
 
+      # The view permission of what the attachment is attached to, when the
+      # caller lacks it and the block says their roles alone show them the file.
+      def container_step_up(attachment_id, user)
+        attachment = Attachment.find_by(id: attachment_id)
+        container = attachment&.container
+        return nil if container.nil?
+
+        permission = container.class.attachable_options[:view_permission]
+        return nil unless ScopeChallenge::SCOPE_TIERS.key?(permission)
+        return nil if user.allowed_to?(permission, container.project)
+
+        yield(attachment) ? permission : nil
+      end
+
       # Attachment visibility by role alone: OAuth narrowing is cleared and then
       # restored exactly, as Tools::Base.role_allows? does.
       def role_sees?(attachment, user, oauth_scopes:)
@@ -193,14 +234,8 @@ module RedmineMcp
         attachment.container_type == 'Issue' && attachment.container_id == issue.id
       end
 
-      # Checks the stored size first, then the file on disk as a backstop, so a
-      # metadata/file mismatch cannot smuggle oversized content past the cap. The
-      # cap guards raw bytes, so it runs before any read.
       def enforce_size!(attachment)
-        too_large!(attachment) if attachment.filesize.to_i > MAX_READ_BYTES
-
-        path = attachment.diskfile
-        too_large!(attachment) if path && File.exist?(path) && File.size(path) > MAX_READ_BYTES
+        too_large!(attachment) if too_large?(attachment)
       end
 
       # Safe UTF-8 text is returned as `text`; everything else is a base64

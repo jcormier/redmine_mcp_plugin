@@ -181,6 +181,7 @@ token scopes; tools denied by the user's role remain hidden.
 | Groups | `get_group` | Filtered by Redmine principal visibility |
 | Search everything | `search` (issues, wiki pages, news, documents, changesets, forum messages, projects) | `view_project`, plus the view permission of each kind of content; a kind the caller may not view is left out and `searched_types` says which were searched |
 | Wiki pages | `list_wiki_pages`, `get_wiki_page` (optional `version` for an earlier version of the text) | `view_wiki_pages`; `view_wiki_edits` for `version` |
+| Read an attached file | `get_attachment` (a text file as text, in parts with `offset` and `limit`; a PNG, JPEG, GIF or WebP image as an image; any other file as metadata and a download link) | The view permission of what the file is attached to: `view_issues`, `view_wiki_pages`, `view_documents`, `view_files`, `view_messages` or `view_news` |
 | Metadata | `list_enumerations` | None |
 | Users | `list_users` (optional `include_custom_fields`, and a `custom_fields` filter by field id or name) | Filtered by Redmine principal visibility; logins are left out where [redmine_plugin_user_visibility](https://github.com/CriticalLink/redmine_plugin_user_visibility) hides them; a user custom field is used only where Redmine shows it to the caller (marked visible, or the caller is an administrator), and where that plugin is installed another user's custom fields go only to the viewers it shows logins to |
 | Project members | `list_project_members` (optional `role`) | `view_project`; members hidden by Redmine principal visibility are left out, and logins follow the same rule as `list_users` |
@@ -463,6 +464,24 @@ attachment is refused with a pointer to its `human_download_url`, which a user
 already signed in to Redmine can open in a browser. The capability offers no
 subscriptions or change notifications.
 
+### Reading a file as a tool
+
+A resource is something the client or its user selects. Where the client gives the
+model no way to read one, the model uses `get_attachment` with the attachment's
+`id` instead. It follows the same visibility rule and the same 5 MiB limit, and
+returns what a model can use:
+
+- **Text** as `text`, 20,000 characters at a time by default (`limit` up to
+  100,000, `offset` to continue; `total_chars` and `has_more` say how much is
+  left). Whether a file is text is decided from its bytes, so a log or source file
+  stored under a binary content type is read too. A file in another encoding that
+  Redmine displays as text is converted the way Redmine's own viewer does
+  (**Administration > Settings > Files > Attachments and repositories
+  encodings**).
+- **PNG, JPEG, GIF and WebP images** up to 3 MiB as an image the model can look at.
+- **Anything else** (PDF, archives, office files, UTF-16 text) as metadata and the
+  `human_download_url` only.
+
 OAuth callers need the scope that lets them view what the file is attached to:
 `view_issues`, `view_wiki_pages`, `view_documents`, `view_files` (project and
 version files), `view_messages`, or `view_news`. The first two are part of every
@@ -518,6 +537,9 @@ Changes since then:
   through a server-side download with `upload_attachment_from_url`, which is off by
   default, `https` only, and refuses internal addresses; or as up to 64 KiB of
   base64 with `upload_attachment_content`. See [Attaching files](#attaching-files).
+- **Reading attached files:** `get_attachment` returns a text file or an image to
+  the model, for clients where the model cannot read the attachment resource.
+  See [Reading a file as a tool](#reading-a-file-as-a-tool).
 - **Field changes always reach the history:** `update_issue` always opens a
   journal, so changes made without a note are recorded on the issue.
 - **Works with Claude's connectors:** dynamic client registration accepts
